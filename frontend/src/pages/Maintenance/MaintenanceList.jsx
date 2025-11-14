@@ -110,15 +110,18 @@ export default function MaintenanceList() {
     if (window.confirm('Marquer cette maintenance comme effectuée ?')) {
       try {
         // Create history entry (backend expects maintenance field names)
-        await maintenanceService.createHistory({
+        const historyData = {
           asset_id: schedule.asset_id,
-          type: schedule.type, // preventive/corrective/inspection
-          title: schedule.title,
-          description: schedule.description,
+          type: schedule.type || schedule.maintenance_type || 'preventive',
+          title: schedule.title || schedule.name,
+          description: schedule.description || schedule.title || schedule.name,
           maintenance_date: new Date().toISOString().split('T')[0],
           cost: schedule.estimated_cost,
-          performed_by: schedule.assigned_to,
-        });
+          performed_by: schedule.assigned_to || schedule.notes,
+        };
+        
+        console.log('Creating history with data:', historyData);
+        await maintenanceService.createHistory(historyData);
         
         // Update schedule status or delete it
         await maintenanceService.deleteSchedule(schedule.id);
@@ -126,8 +129,18 @@ export default function MaintenanceList() {
         toast.success('Maintenance marquée comme effectuée');
         fetchData();
       } catch (error) {
-        toast.error('Erreur lors de la mise à jour');
-        console.error(error);
+        console.error('Error marking as completed:', error);
+        
+        // Display specific validation errors if available
+        if (error.response?.data?.errors) {
+          const errors = error.response.data.errors;
+          const errorMessages = Object.values(errors).flat();
+          errorMessages.forEach(msg => toast.error(msg));
+        } else if (error.response?.data?.message) {
+          toast.error(error.response.data.message);
+        } else {
+          toast.error('Erreur lors de la mise à jour');
+        }
       }
     }
   };

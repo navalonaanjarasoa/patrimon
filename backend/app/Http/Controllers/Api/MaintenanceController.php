@@ -57,6 +57,7 @@ class MaintenanceController extends Controller
         $schedule = MaintenanceSchedule::create([
             'asset_id' => $data['asset_id'],
             'name' => $data['title'], // Map title to name field
+            'title' => $data['title'], // Also set title field for database
             'description' => $data['description'] ?? null,
             'interval_type' => 'time_based',
             'interval_value' => $data['frequency_days'] ?? null,
@@ -154,8 +155,9 @@ class MaintenanceController extends Controller
             'asset_id' => 'required|exists:assets,id',
             'schedule_id' => 'nullable|exists:maintenance_schedules,id',
             'type' => 'required|in:preventive,corrective,inspection',
+            'title' => 'nullable|string|max:255',
             'maintenance_date' => 'required|date',
-            'description' => 'required|string',
+            'description' => 'nullable|string',
             'performed_by' => 'nullable|string',
             'cost' => 'nullable|numeric|min:0',
             'notes' => 'nullable|string',
@@ -165,7 +167,20 @@ class MaintenanceController extends Controller
             return response()->json(['errors' => $validator->errors()], 422);
         }
 
-        $history = MaintenanceHistory::create($validator->validated());
+        $data = $validator->validated();
+        
+        // Map frontend field names to database field names
+        if (isset($data['type'])) {
+            $data['maintenance_type'] = $data['type'];
+            unset($data['type']);
+        }
+        
+        // Use title for description if description is not provided
+        if (empty($data['description']) && !empty($data['title'])) {
+            $data['description'] = $data['title'];
+        }
+
+        $history = MaintenanceHistory::create($data);
 
         // Update schedule if provided
         if ($request->schedule_id) {

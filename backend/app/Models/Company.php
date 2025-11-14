@@ -28,7 +28,7 @@ class Company extends Model
 
     public function users(): BelongsToMany
     {
-        return $this->belongsToMany(User::class)->withPivot('is_primary')->withTimestamps();
+        return $this->belongsToMany(User::class, 'company_users')->withPivot('is_primary')->withTimestamps();
     }
 
     public function assets(): HasMany

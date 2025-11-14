@@ -16,6 +16,7 @@ class MaintenanceSchedule extends Model
     protected $fillable = [
         'asset_id',
         'name',
+        'title',
         'description',
         'interval_type',
         'interval_value',

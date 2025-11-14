@@ -48,9 +48,7 @@ export default function Settings() {
           break;
         case 'users':
           const userResponse = await userService.getAll();
-          const normalizedUsers = Array.isArray(userResponse)
-            ? userResponse
-            : (userResponse?.users || userResponse?.data || []);
+          const normalizedUsers = userResponse?.users || [];
           setUsers(normalizedUsers);
           break;
         case 'company':
@@ -128,8 +126,18 @@ export default function Settings() {
       setFormData({});
       fetchData();
     } catch (error) {
-      toast.error('Erreur lors de l\'enregistrement');
-      console.error(error);
+      console.error('Error details:', error);
+      
+      // Display specific validation errors if available
+      if (error.response?.data?.errors) {
+        const errors = error.response.data.errors;
+        const errorMessages = Object.values(errors).flat();
+        errorMessages.forEach(msg => toast.error(msg));
+      } else if (error.response?.data?.message) {
+        toast.error(error.response.data.message);
+      } else {
+        toast.error('Erreur lors de l\'enregistrement');
+      }
     }
   };
 
@@ -253,20 +261,24 @@ export default function Settings() {
     {
       header: 'Actions',
       render: (row) => (
-        <div className="flex space-x-2">
-          <button
-            onClick={() => handleOpenModal(row)}
-            className="text-blue-600 hover:text-blue-800 text-sm font-medium"
-          >
-            Modifier
-          </button>
-          <button
-            onClick={() => handleDelete(row.id)}
-            className="text-red-600 hover:text-red-800 text-sm font-medium"
-          >
-            Supprimer
-          </button>
-        </div>
+        user?.role === 'super_admin' ? (
+          <div className="flex space-x-2">
+            <button
+              onClick={() => handleOpenModal(row)}
+              className="text-blue-600 hover:text-blue-800 text-sm font-medium"
+            >
+              Modifier
+            </button>
+            <button
+              onClick={() => handleDelete(row.id)}
+              className="text-red-600 hover:text-red-800 text-sm font-medium"
+            >
+              Supprimer
+            </button>
+          </div>
+        ) : (
+          <span className="text-gray-400 text-sm">-</span>
+        )
       ),
     },
   ];
@@ -355,6 +367,7 @@ export default function Settings() {
                 label="Mot de passe"
                 type="password"
                 required
+                minLength={8}
                 value={formData.password || ''}
                 onChange={(e) => handleChange('password', e.target.value)}
                 placeholder="Minimum 8 caractères"
@@ -512,11 +525,19 @@ export default function Settings() {
       {/* Content */}
       {activeTab !== 'company' ? (
         <>
-          <div className="mb-4 flex justify-end">
-            <Button onClick={() => handleOpenModal()}>
-              + Ajouter {activeTab === 'categories' ? 'une catégorie' : activeTab === 'locations' ? 'une localisation' : 'un utilisateur'}
-            </Button>
-          </div>
+          {(activeTab !== 'users' || user?.role === 'super_admin') && (
+            <div className="mb-4 flex justify-end">
+              <Button onClick={() => handleOpenModal()}>
+                + Ajouter {activeTab === 'categories' ? 'une catégorie' : activeTab === 'locations' ? 'une localisation' : 'un utilisateur'}
+              </Button>
+            </div>
+          )}
+
+          {activeTab === 'users' && user?.role !== 'super_admin' && (
+            <div className="mb-4 p-3 bg-blue-50 border border-blue-200 rounded-lg">
+              <p className="text-sm text-blue-800">Seul le super administrateur peut ajouter, modifier ou supprimer des utilisateurs.</p>
+            </div>
+          )}
 
           <div className="bg-white rounded-lg shadow-sm">
             <Table

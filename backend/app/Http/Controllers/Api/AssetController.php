@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Models\Asset;
 use App\Models\Company;
+use App\Models\MaintenanceSchedule;
 use App\Services\DepreciationService;
 use Illuminate\Http\Request;
 use Illuminate\Http\JsonResponse;
@@ -98,6 +99,22 @@ class AssetController extends Controller
             ['company_id' => $company->id]
         ));
 
+        // If asset status is 'maintenance', automatically create a maintenance schedule
+        if ($asset->status === 'maintenance') {
+            MaintenanceSchedule::create([
+                'asset_id' => $asset->id,
+                'name' => 'Maintenance en cours',
+                'title' => 'Maintenance en cours - ' . $asset->name,
+                'description' => 'Actif créé avec le statut en maintenance',
+                'interval_type' => 'time_based',
+                'interval_value' => null,
+                'interval_unit' => null,
+                'estimated_cost' => 0,
+                'is_active' => true,
+                'notes' => 'Créé automatiquement lors de l\'ajout de l\'actif',
+            ]);
+        }
+
         return response()->json([
             'message' => 'Asset created successfully',
             'asset' => $asset->load(['category', 'location']),
@@ -141,7 +158,31 @@ class AssetController extends Controller
             return response()->json(['errors' => $validator->errors()], 422);
         }
 
+        $oldStatus = $asset->status;
         $asset->update($validator->validated());
+
+        // If status changed to 'maintenance', create a maintenance schedule
+        if ($asset->status === 'maintenance' && $oldStatus !== 'maintenance') {
+            // Check if there's no active maintenance schedule already
+            $existingSchedule = MaintenanceSchedule::where('asset_id', $asset->id)
+                ->where('is_active', true)
+                ->exists();
+            
+            if (!$existingSchedule) {
+                MaintenanceSchedule::create([
+                    'asset_id' => $asset->id,
+                    'name' => 'Maintenance en cours',
+                    'title' => 'Maintenance en cours - ' . $asset->name,
+                    'description' => 'Actif passé en maintenance',
+                    'interval_type' => 'time_based',
+                    'interval_value' => null,
+                    'interval_unit' => null,
+                    'estimated_cost' => 0,
+                    'is_active' => true,
+                    'notes' => 'Créé automatiquement lors du changement de statut',
+                ]);
+            }
+        }
 
         return response()->json([
             'message' => 'Asset updated successfully',

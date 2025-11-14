@@ -27,6 +27,11 @@ class UserController extends Controller
 
     public function store(Request $request): JsonResponse
     {
+        // Only super_admin can create users
+        if ($request->user()->role !== 'super_admin') {
+            return response()->json(['message' => 'Unauthorized. Only super admins can create users.'], 403);
+        }
+
         $company = $request->user()->companies()->first();
         
         if (!$company) {
@@ -68,6 +73,11 @@ class UserController extends Controller
 
     public function update(User $user, Request $request): JsonResponse
     {
+        // Only super_admin can update users
+        if ($request->user()->role !== 'super_admin') {
+            return response()->json(['message' => 'Unauthorized. Only super admins can update users.'], 403);
+        }
+
         $validator = Validator::make($request->all(), [
             'name' => 'sometimes|string|max:255',
             'role' => 'sometimes|in:admin,collaborator',
@@ -88,8 +98,13 @@ class UserController extends Controller
         ]);
     }
 
-    public function destroy(User $user): JsonResponse
+    public function destroy(User $user, Request $request): JsonResponse
     {
+        // Only super_admin can delete users
+        if ($request->user()->role !== 'super_admin') {
+            return response()->json(['message' => 'Unauthorized. Only super admins can delete users.'], 403);
+        }
+
         $user->delete();
 
         return response()->json([

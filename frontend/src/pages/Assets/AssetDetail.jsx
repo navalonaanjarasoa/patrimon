@@ -66,6 +66,34 @@ export default function AssetDetail() {
     );
   }
 
+  const formatCurrency = (value) => {
+    const n = Number(value);
+    if (Number.isFinite(n)) return n.toFixed(2) + ' €';
+    return '-';
+  };
+
+  const formatDate = (value) => {
+    if (!value) return '-';
+    const d = new Date(value);
+    if (isNaN(d.getTime())) return 'Invalid Date';
+    return d.toLocaleDateString('fr-FR');
+  };
+
+  const calcAgeYears = (purchaseDate) => {
+    if (!purchaseDate) return '-';
+    const d = new Date(purchaseDate);
+    if (isNaN(d.getTime())) return '-';
+    const years = Math.floor((Date.now() - d.getTime()) / (1000 * 60 * 60 * 24 * 365));
+    return Number.isFinite(years) ? years : '-';
+  };
+
+  const formatPercent = (num, denom) => {
+    const n = Number(num || 0);
+    const d = Number(denom || 0);
+    if (!Number.isFinite(n) || !Number.isFinite(d) || d === 0) return '-';
+    return ((n / d) * 100).toFixed(1) + '%';
+  };
+
   const getStatusBadge = (status) => {
     const statusConfig = {
       active: { bg: 'bg-green-100', text: 'text-green-800', label: 'Actif' },
@@ -151,21 +179,21 @@ export default function AssetDetail() {
             <div className="grid grid-cols-2 gap-4">
               <div>
                 <p className="text-sm text-gray-500">Prix d'achat</p>
-                <p className="font-medium text-lg">{parseFloat(asset.purchase_price).toFixed(2)} €</p>
+                <p className="font-medium text-lg">{formatCurrency(asset.purchase_price)}</p>
               </div>
               <div>
                 <p className="text-sm text-gray-500">Valeur actuelle</p>
                 <p className="font-medium text-lg text-green-600">
-                  {parseFloat(asset.current_value || asset.purchase_price).toFixed(2)} €
+                  {formatCurrency(asset.current_value ?? asset.purchase_price)}
                 </p>
               </div>
               <div>
                 <p className="text-sm text-gray-500">Date d'achat</p>
-                <p className="font-medium">{new Date(asset.purchase_date).toLocaleDateString('fr-FR')}</p>
+                <p className="font-medium">{formatDate(asset.purchase_date)}</p>
               </div>
               <div>
                 <p className="text-sm text-gray-500">Méthode d'amortissement</p>
-                <p className="font-medium capitalize">{asset.depreciation_method?.replace('_', ' ') || 'Aucune'}</p>
+                <p className="font-medium capitalize">{(asset.depreciation_method && asset.depreciation_method.replace('_', ' ')) || 'Aucune'}</p>
               </div>
               {asset.useful_life_years && (
                 <div>
@@ -199,8 +227,8 @@ export default function AssetDetail() {
                     {depreciation.schedule.map((item, index) => (
                       <tr key={index}>
                         <td className="px-4 py-2 text-sm">{item.year}</td>
-                        <td className="px-4 py-2 text-sm text-right">{parseFloat(item.depreciation).toFixed(2)} €</td>
-                        <td className="px-4 py-2 text-sm text-right font-medium">{parseFloat(item.book_value).toFixed(2)} €</td>
+                        <td className="px-4 py-2 text-sm text-right">{formatCurrency(item.depreciation)}</td>
+                        <td className="px-4 py-2 text-sm text-right font-medium">{formatCurrency(item.book_value)}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -218,23 +246,20 @@ export default function AssetDetail() {
             <div className="space-y-4">
               <div>
                 <p className="text-sm text-gray-500">Âge de l'actif</p>
-                <p className="font-medium">
-                  {Math.floor((new Date() - new Date(asset.purchase_date)) / (1000 * 60 * 60 * 24 * 365))} ans
-                </p>
+                <p className="font-medium">{(() => {
+                  const age = calcAgeYears(asset.purchase_date);
+                  return typeof age === 'number' ? `${age} ans` : age;
+                })()}</p>
               </div>
               {depreciation && (
                 <>
                   <div>
                     <p className="text-sm text-gray-500">Dépréciation totale</p>
-                    <p className="font-medium text-red-600">
-                      {parseFloat(depreciation.total_depreciation || 0).toFixed(2)} €
-                    </p>
+                    <p className="font-medium text-red-600">{formatCurrency(depreciation.total_depreciation || 0)}</p>
                   </div>
                   <div>
                     <p className="text-sm text-gray-500">% Déprécié</p>
-                    <p className="font-medium">
-                      {((depreciation.total_depreciation / asset.purchase_price) * 100).toFixed(1)}%
-                    </p>
+                    <p className="font-medium">{formatPercent(depreciation.total_depreciation, asset.purchase_price)}</p>
                   </div>
                 </>
               )}
@@ -247,12 +272,18 @@ export default function AssetDetail() {
               <h2 className="text-lg font-semibold mb-4">Garantie</h2>
               <div>
                 <p className="text-sm text-gray-500">Expire le</p>
-                <p className="font-medium">
-                  {new Date(asset.warranty_expiration).toLocaleDateString('fr-FR')}
-                </p>
-                <p className={`mt-2 text-sm ${new Date(asset.warranty_expiration) > new Date() ? 'text-green-600' : 'text-red-600'}`}>
-                  {new Date(asset.warranty_expiration) > new Date() ? '✓ Garantie active' : '✗ Garantie expirée'}
-                </p>
+                <p className="font-medium">{formatDate(asset.warranty_expiration)}</p>
+                {(() => {
+                  const d = new Date(asset.warranty_expiration);
+                  const valid = !isNaN(d.getTime());
+                  if (!valid) return <p className="mt-2 text-sm text-red-600">Date invalide</p>;
+                  const active = d > new Date();
+                  return (
+                    <p className={`mt-2 text-sm ${active ? 'text-green-600' : 'text-red-600'}`}>
+                      {active ? '✓ Garantie active' : '✗ Garantie expirée'}
+                    </p>
+                  );
+                })()}
               </div>
             </div>
           )}
