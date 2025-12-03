@@ -4,7 +4,7 @@ const Table = ({ columns, data, onRowClick, isLoading }) => {
   if (isLoading) {
     return (
       <div className="flex justify-center items-center py-12">
-        <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-600"></div>
+        <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-primary-600"></div>
       </div>
     );
   }
@@ -18,8 +18,8 @@ const Table = ({ columns, data, onRowClick, isLoading }) => {
   }
 
   return (
-    <div className="overflow-x-auto">
-      <table className="min-w-full divide-y divide-gray-200">
+    <div className="w-full">
+      <table className="min-w-full w-full divide-y divide-gray-200">
         <thead className="bg-gray-50">
           <tr>
             {columns.map((column, index) => (
@@ -37,10 +37,10 @@ const Table = ({ columns, data, onRowClick, isLoading }) => {
             <tr
               key={rowIndex}
               onClick={() => onRowClick && onRowClick(row)}
-              className={onRowClick ? 'hover:bg-gray-50 cursor-pointer' : ''}
+              className={onRowClick ? 'hover:bg-gray-50 cursor-pointer transition-colors' : ''}
             >
               {columns.map((column, colIndex) => (
-                <td key={colIndex} className="px-6 py-4 whitespace-nowrap">
+                <td key={colIndex} className="px-6 py-4 text-sm text-gray-900">
                   {column.render ? column.render(row) : row[column.accessor]}
                 </td>
               ))}

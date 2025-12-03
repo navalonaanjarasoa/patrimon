@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Login Debug Test</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-gray-100 p-8">
+    <div class="max-w-2xl mx-auto bg-white rounded-lg shadow-lg p-6">
+        <h1 class="text-3xl font-bold mb-6">🔍 Login Debug Tool</h1>
+        
+        <div class="space-y-4 mb-6">
+            <div>
+                <label class="block text-sm font-medium mb-2">API Base URL:</label>
+                <input type="text" id="apiUrl" value="http://localhost:8000/api" 
+                    class="w-full px-3 py-2 border rounded-lg">
+            </div>
+            
+            <div>
+                <label class="block text-sm font-medium mb-2">Email:</label>
+                <input type="email" id="email" placeholder="your@email.com" 
+                    class="w-full px-3 py-2 border rounded-lg">
+            </div>
+            
+            <div>
+                <label class="block text-sm font-medium mb-2">Password:</label>
+                <input type="password" id="password" placeholder="Your password" 
+                    class="w-full px-3 py-2 border rounded-lg">
+            </div>
+            
+            <button onclick="testLogin()" 
+                class="w-full bg-blue-500 text-white px-4 py-3 rounded-lg hover:bg-blue-600 font-semibold">
+                🔐 Test Login
+            </button>
+        </div>
+        
+        <div class="mb-4">
+            <h2 class="text-xl font-bold mb-2">📊 Results:</h2>
+            <div id="status" class="text-sm mb-2"></div>
+        </div>
+        
+        <div>
+            <h3 class="text-lg font-bold mb-2">Response Data:</h3>
+            <pre id="response" class="bg-gray-900 text-green-400 p-4 rounded-lg overflow-auto max-h-96 text-xs"></pre>
+        </div>
+
+        <div class="mt-6 p-4 bg-yellow-50 border border-yellow-200 rounded-lg">
+            <h3 class="font-bold text-yellow-800 mb-2">💡 Common Issues:</h3>
+            <ul class="text-sm text-yellow-700 space-y-1 list-disc list-inside">
+                <li>Status 401: Invalid credentials (check email/password)</li>
+                <li>Status 403: Account suspended</li>
+                <li>Status 422: Validation errors</li>
+                <li>Network Error: Backend not running (php artisan serve)</li>
+                <li>CORS Error: Check backend CORS settings</li>
+            </ul>
+        </div>
+    </div>
+
+    <script>
+        function setStatus(message, type = 'info') {
+            const statusEl = document.getElementById('status');
+            const colors = {
+                success: 'text-green-600',
+                error: 'text-red-600',
+                info: 'text-blue-600'
+            };
+            statusEl.className = `font-semibold ${colors[type]}`;
+            statusEl.textContent = message;
+        }
+
+        function displayResponse(data) {
+            document.getElementById('response').textContent = JSON.stringify(data, null, 2);
+        }
+
+        async function testLogin() {
+            const apiUrl = document.getElementById('apiUrl').value;
+            const email = document.getElementById('email').value;
+            const password = document.getElementById('password').value;
+
+            if (!email || !password) {
+                setStatus('❌ Please enter email and password', 'error');
+                return;
+            }
+
+            setStatus('🔄 Testing login...', 'info');
+            
+            try {
+                const response = await fetch(`${apiUrl}/auth/login`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Accept': 'application/json',
+                    },
+                    body: JSON.stringify({ email, password })
+                });
+
+                const data = await response.json();
+                
+                if (response.ok) {
+                    setStatus(`✅ Login Successful! (Status: ${response.status})`, 'success');
+                    
+                    // Store token
+                    if (data.token) {
+                        localStorage.setItem('token', data.token);
+                        localStorage.setItem('user', JSON.stringify(data.user));
+                        
+                        displayResponse({
+                            status: response.status,
+                            message: 'Login successful!',
+                            token: data.token.substring(0, 20) + '...',
+                            user: {
+                                id: data.user.id,
+                                name: data.user.name,
+                                email: data.user.email,
+                                roles: data.user.roles?.map(r => r.name) || [],
+                                companies: data.user.companies?.map(c => c.name) || []
+                            },
+                            stored_in_localStorage: true
+                        });
+
+                        // Test if user can access protected route
+                        setTimeout(() => testProtectedRoute(apiUrl, data.token), 1000);
+                    }
+                } else {
+                    setStatus(`❌ Login Failed (Status: ${response.status})`, 'error');
+                    displayResponse({
+                        status: response.status,
+                        statusText: response.statusText,
+                        error: data
+                    });
+                }
+            } catch (error) {
+                setStatus(`❌ Network Error: ${error.message}`, 'error');
+                displayResponse({
+                    error: 'Network Error',
+                    message: error.message,
+                    suggestion: 'Is the backend running? Try: php artisan serve'
+                });
+            }
+        }
+
+        async function testProtectedRoute(apiUrl, token) {
+            try {
+                const response = await fetch(`${apiUrl}/auth/me`, {
+                    method: 'GET',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Accept': 'application/json',
+                        'Authorization': `Bearer ${token}`
+                    }
+                });
+
+                const data = await response.json();
+                
+                if (response.ok) {
+                    console.log('✅ Protected route accessible!', data);
+                } else {
+                    console.error('❌ Cannot access protected route', data);
+                }
+            } catch (error) {
+                console.error('❌ Error testing protected route:', error);
+            }
+        }
+
+        // Check if already logged in
+        window.addEventListener('load', () => {
+            const token = localStorage.getItem('token');
+            const user = localStorage.getItem('user');
+            
+            if (token && user) {
+                setStatus('ℹ️ Found existing session in localStorage', 'info');
+                const userData = JSON.parse(user);
+                document.getElementById('email').value = userData.email || '';
+            }
+        });
+    </script>
+</body>
+</html>

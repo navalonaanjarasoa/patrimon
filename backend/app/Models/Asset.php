@@ -17,14 +17,20 @@ class Asset extends Model
     protected $fillable = [
         'name',
         'serial_number',
+        'model',
+        'manufacturer',
+        'supplier',
         'company_id',
         'category_id',
         'location_id',
+        'assigned_to',
         'purchase_date',
         'purchase_price',
         'status',
         'condition',
         'notes',
+        'description',
+        'warranty_expiration',
         'depreciation_method',
         'depreciation_rate',
         'useful_life_years',
@@ -34,6 +40,7 @@ class Asset extends Model
         'current_usage_value',
         'usage_unit',
         'image_url',
+        'asset_tag',
     ];
 
     protected $casts = [
@@ -60,6 +67,11 @@ class Asset extends Model
     public function location(): BelongsTo
     {
         return $this->belongsTo(Location::class);
+    }
+
+    public function assignedUser(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'assigned_to');
     }
 
     public function maintenanceSchedules(): HasMany

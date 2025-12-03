@@ -30,14 +30,15 @@ class LocationController extends Controller
 
     public function store(Request $request): JsonResponse
     {
-        $company = $request->user()->companies()->first();
-        
         $validator = Validator::make($request->all(), [
             'name' => 'required|string|max:255',
             'address' => 'nullable|string',
+            'city' => 'nullable|string|max:255',
+            'country' => 'nullable|string|max:255',
             'building' => 'nullable|string',
             'floor' => 'nullable|string',
             'room' => 'nullable|string',
+            'company_id' => 'nullable|uuid|exists:companies,id',
         ]);
 
         if ($validator->fails()) {
@@ -45,8 +46,13 @@ class LocationController extends Controller
         }
 
         $data = $validator->validated();
-        if ($company) {
-            $data['company_id'] = $company->id;
+        
+        // Si aucun company_id n'est fourni, utiliser la première entreprise de l'utilisateur
+        if (!isset($data['company_id'])) {
+            $company = $request->user()->companies()->first();
+            if ($company) {
+                $data['company_id'] = $company->id;
+            }
         }
 
         $location = Location::create($data);
@@ -62,6 +68,8 @@ class LocationController extends Controller
         $validator = Validator::make($request->all(), [
             'name' => 'sometimes|string|max:255',
             'address' => 'nullable|string',
+            'city' => 'nullable|string|max:255',
+            'country' => 'nullable|string|max:255',
             'building' => 'nullable|string',
             'floor' => 'nullable|string',
             'room' => 'nullable|string',

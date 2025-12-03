@@ -19,30 +19,58 @@ class AuthController extends Controller
      */
     public function register(Request $request): JsonResponse
     {
+        // Log pour déboguer
+        \Log::info('Register request', [
+            'role' => $request->role,
+            'all_data' => $request->all()
+        ]);
+
         $validator = Validator::make($request->all(), [
             'name' => 'required|string|max:255',
             'email' => 'required|string|email|max:255|unique:users',
             'password' => 'required|string|min:8|confirmed',
-            'role' => 'required|in:super_admin,admin,collaborator',
-            'company_name' => 'required_if:role,admin,super_admin|string|max:255',
+            'role' => 'required|in:super_admin,admin',
+            // company_name optional for super_admin: will be auto-created if not provided
+            'company_name' => 'sometimes|string|max:255',
         ]);
 
         if ($validator->fails()) {
             return response()->json(['errors' => $validator->errors()], 422);
         }
 
+        // Interdire l'inscription des collaborateurs via le formulaire public
+        if ($request->role === 'collaborator') {
+            return response()->json([
+                'message' => 'Les collaborateurs ne peuvent pas s\'inscrire directement. Veuillez contacter votre administrateur.'
+            ], 403);
+        }
+
         $user = User::create([
             'name' => $request->name,
             'email' => $request->email,
             'password' => Hash::make($request->password),
-            'role' => $request->role,
             'status' => 'active',
+            'role' => $request->role, // ✅ Synchroniser la colonne 'role' avec le rôle choisi
         ]);
 
-        // Create company if user is admin or super_admin
-        if (in_array($request->role, ['admin', 'super_admin']) && $request->company_name) {
+        // Assign role using Spatie Permission
+        $user->assignRole($request->role);
+
+        // Create company for admin or super_admin.
+        if (in_array($request->role, ['admin', 'super_admin'])) {
+            // If company_name provided, use it. If role is super_admin and no name provided,
+            // auto-create a company named after the user.
+            if ($request->filled('company_name')) {
+                $companyName = $request->company_name;
+            } elseif ($request->role === 'super_admin') {
+                $companyName = $user->name . "'s Company";
+            } else {
+                // admin without company_name: return validation error
+                return response()->json(['errors' => ['company_name' => ['Company name is required for admins']]], 422);
+            }
+
             $company = Company::create([
-                'name' => $request->company_name,
+                'name' => $companyName,
                 'is_active' => true,
             ]);
 
@@ -59,23 +87,13 @@ class AuthController extends Controller
                 'amount' => 0,
                 'currency' => 'EUR',
             ]);
-        } else {
-            // For collaborators, attach to first company or create a default one
-            $company = Company::first();
-            if (!$company) {
-                $company = Company::create([
-                    'name' => 'Default Company',
-                    'is_active' => true,
-                ]);
-            }
-            $user->companies()->attach($company->id, ['is_primary' => true]);
         }
 
         $token = $user->createToken('auth_token')->plainTextToken;
 
         return response()->json([
             'message' => 'User registered successfully',
-            'user' => $user->load('companies'),
+            'user' => $user->load('companies', 'roles', 'permissions'),
             'token' => $token,
         ], 201);
     }
@@ -115,7 +133,7 @@ class AuthController extends Controller
 
         return response()->json([
             'message' => 'Login successful',
-            'user' => $user->load('companies', 'subscriptions'),
+            'user' => $user->load('companies', 'subscriptions', 'roles', 'permissions'),
             'token' => $token,
         ]);
     }
@@ -126,7 +144,7 @@ class AuthController extends Controller
     public function me(Request $request): JsonResponse
     {
         return response()->json([
-            'user' => $request->user()->load('companies', 'subscriptions', 'permissions')
+            'user' => $request->user()->load('companies', 'subscriptions', 'roles', 'permissions')
         ]);
     }
 

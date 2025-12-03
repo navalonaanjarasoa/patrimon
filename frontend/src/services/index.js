@@ -49,7 +49,10 @@ export const assetService = {
 
   getById: async (id) => {
     const response = await api.get(`/assets/${id}`)
-    return response.data
+    // Backend returns { asset: {...}, depreciation: {...} } for the show route.
+    // Normalize to return the asset object directly so components can use it
+    // without needing to check for a nested "asset" key.
+    return response.data && response.data.asset ? response.data.asset : response.data
   },
 
   create: async (data) => {
@@ -157,8 +160,8 @@ export const inventoryService = {
 }
 
 export const tcoService = {
-  getAll: async (companyId) => {
-    const response = await api.get(`/companies/${companyId}/tco`)
+  getAll: async () => {
+    const response = await api.get('/tco')
     return response.data
   },
 
@@ -177,8 +180,8 @@ export const tcoService = {
     return response.data
   },
 
-  getSummary: async (companyId) => {
-    const response = await api.get(`/companies/${companyId}/tco/summary`)
+  getSummary: async () => {
+    const response = await api.get('/tco/summary')
     return response.data
   },
 }
@@ -191,6 +194,21 @@ export const companyService = {
 
   getById: async (id) => {
     const response = await api.get(`/companies/${id}`)
+    return response.data
+  },
+
+  getUsers: async (id) => {
+    const response = await api.get(`/companies/${id}/users`)
+    return response.data
+  },
+
+  getCategories: async (id) => {
+    const response = await api.get(`/companies/${id}/categories`)
+    return response.data
+  },
+
+  getLocations: async (id) => {
+    const response = await api.get(`/companies/${id}/locations`)
     return response.data
   },
 
@@ -211,8 +229,8 @@ export const companyService = {
 }
 
 export const dashboardService = {
-  getStats: async () => {
-    const response = await api.get('/dashboard/stats')
+  getStats: async (params = {}) => {
+    const response = await api.get('/dashboard/stats', { params })
     return response.data
   },
 }
@@ -304,6 +322,21 @@ export const userService = {
 
   changePassword: async (data) => {
     const response = await api.put('/users/password', data)
+    return response.data
+  },
+
+  assignPermissions: async (id, permissions) => {
+    const response = await api.post(`/users/${id}/permissions`, { permissions })
+    return response.data
+  },
+
+  resendInvite: async (id) => {
+    const response = await api.post(`/users/${id}/resend-invite`)
+    return response.data
+  },
+
+  getRolesAndPermissions: async () => {
+    const response = await api.get('/roles-permissions')
     return response.data
   },
 }

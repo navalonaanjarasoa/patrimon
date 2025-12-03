@@ -21,8 +21,22 @@ export const AuthProvider = ({ children }) => {
       const storedUser = localStorage.getItem('user')
       const token = localStorage.getItem('token')
       
+      console.log('🔄 AuthContext - Loading user from localStorage')
+      console.log('  Token exists:', !!token)
+      console.log('  User exists:', !!storedUser)
+      
       if (storedUser && token) {
-        setUser(JSON.parse(storedUser))
+        try {
+          const parsedUser = JSON.parse(storedUser)
+          setUser(parsedUser)
+          console.log('✅ AuthContext - User loaded:', parsedUser.email)
+        } catch (error) {
+          console.error('❌ Error parsing stored user:', error)
+          localStorage.removeItem('user')
+          localStorage.removeItem('token')
+        }
+      } else {
+        console.log('⚠️  AuthContext - No user in localStorage')
       }
       setLoading(false)
     }
@@ -32,12 +46,22 @@ export const AuthProvider = ({ children }) => {
 
   const login = async (credentials) => {
     try {
+      console.log('🔐 AuthContext - Calling authService.login')
       const data = await authService.login(credentials)
+      console.log('✅ AuthContext - Login response received:', {
+        hasToken: !!data.token,
+        hasUser: !!data.user,
+        userEmail: data.user?.email
+      })
+      
       setUser(data.user)
-      toast.success('Connexion réussie!')
+      console.log('✅ AuthContext - User state updated')
+      
+      toast.success('Login successful!')
       return data
     } catch (error) {
-      toast.error(error.response?.data?.message || 'Erreur de connexion')
+      console.error('❌ AuthContext - Login error:', error)
+      toast.error(error.response?.data?.message || 'Login error')
       throw error
     }
   }
@@ -45,11 +69,18 @@ export const AuthProvider = ({ children }) => {
   const register = async (userData) => {
     try {
       const data = await authService.register(userData)
-      setUser(data.user)
-      toast.success('Inscription réussie!')
+      // Only set the authenticated user if backend returned a token
+      if (data.token) {
+        setUser(data.user)
+        toast.success('Registration successful!')
+      } else {
+        // Ensure we don't keep a stale token/user
+        localStorage.removeItem('token')
+        localStorage.removeItem('user')
+      }
       return data
     } catch (error) {
-      toast.error(error.response?.data?.message || 'Erreur d\'inscription')
+      toast.error(error.response?.data?.message || 'Registration error')
       throw error
     }
   }
@@ -58,9 +89,21 @@ export const AuthProvider = ({ children }) => {
     try {
       await authService.logout()
       setUser(null)
-      toast.success('Déconnexion réussie')
+      toast.success('Logout successful')
     } catch (error) {
       console.error('Logout error:', error)
+    }
+  }
+
+  const refreshUser = async () => {
+    try {
+      const userData = await authService.getCurrentUser()
+      setUser(userData)
+      localStorage.setItem('user', JSON.stringify(userData))
+      return userData
+    } catch (error) {
+      console.error('Error refreshing user:', error)
+      throw error
     }
   }
 
@@ -69,18 +112,64 @@ export const AuthProvider = ({ children }) => {
     localStorage.setItem('user', JSON.stringify(userData))
   }
 
+  // Helper function to check if user has a role
+  const hasRole = (roleName) => {
+    if (!user) return false
+    // Check if user has roles array (Spatie)
+    if (user.roles && Array.isArray(user.roles)) {
+      return user.roles.some(role => role.name === roleName)
+    }
+    // Fallback to direct role property
+    return user.role === roleName
+  }
+
+  // Helper function to check if user has a permission
+  const hasPermission = (permissionName) => {
+    if (!user) return false
+    
+    // Check direct permissions
+    if (user.permissions && Array.isArray(user.permissions)) {
+      if (user.permissions.some(perm => perm.name === permissionName)) {
+        return true
+      }
+    }
+    
+    // Check role permissions
+    if (user.roles && Array.isArray(user.roles)) {
+      for (const role of user.roles) {
+        if (role.permissions && Array.isArray(role.permissions)) {
+          if (role.permissions.some(perm => perm.name === permissionName)) {
+            return true
+          }
+        }
+      }
+    }
+    
+    return false
+  }
+
   const value = {
     user,
     loading,
     login,
     register,
     logout,
+    refreshUser,
     updateUser,
+    hasRole,
+    hasPermission,
     isAuthenticated: !!user,
-    isSuperAdmin: user?.role === 'super_admin',
-    isAdmin: user?.role === 'admin' || user?.role === 'super_admin',
-    isCollaborator: user?.role === 'collaborator',
+    isSuperAdmin: hasRole('super_admin'),
+    isAdmin: hasRole('admin') || hasRole('super_admin'),
+    isCollaborator: hasRole('collaborator'),
   }
+
+  console.log('🎯 AuthContext - Current state:', {
+    hasUser: !!user,
+    userEmail: user?.email,
+    loading,
+    isAuthenticated: !!user
+  })
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>
 }

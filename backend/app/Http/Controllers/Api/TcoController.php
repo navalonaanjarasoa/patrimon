@@ -18,11 +18,15 @@ class TcoController extends Controller
     {
         $user = $request->user();
         
+        \Log::info('TCO Index - User:', ['user_id' => $user->id, 'email' => $user->email]);
+        
         if ($user->companies()->count() === 0) {
+            \Log::warning('TCO Index - User has no companies');
             return response()->json(['message' => 'User not associated with any company'], 403);
         }
 
         $companyId = $user->companies()->first()->id;
+        \Log::info('TCO Index - Company:', ['company_id' => $companyId]);
 
         $tcoData = TcoData::whereHas('asset', function($query) use ($companyId) {
             $query->where('company_id', $companyId);
@@ -31,6 +35,8 @@ class TcoController extends Controller
             $query->with(['category', 'location']);
         }])
         ->get();
+
+        \Log::info('TCO Index - Found records:', ['count' => $tcoData->count()]);
 
         return response()->json($tcoData);
     }
@@ -164,39 +170,51 @@ class TcoController extends Controller
     {
         $user = $request->user();
         
+        \Log::info('TCO Summary - User:', ['user_id' => $user->id]);
+        
         if ($user->companies()->count() === 0) {
+            \Log::warning('TCO Summary - User has no companies');
             return response()->json(['message' => 'User not associated with any company'], 403);
         }
 
         $companyId = $user->companies()->first()->id;
+        \Log::info('TCO Summary - Company:', ['company_id' => $companyId]);
 
         $summary = DB::table('tco_data')
             ->join('assets', 'tco_data.asset_id', '=', 'assets.id')
             ->where('assets.company_id', $companyId)
             ->selectRaw('
                 COUNT(*) as total_assets,
-                SUM(tco_total) as total_tco,
-                AVG(tco_total) as average_tco,
-                AVG(tco_annual) as average_annual_tco,
-                SUM(capex_purchase_price + COALESCE(capex_installation, 0) + COALESCE(capex_training, 0) + COALESCE(capex_other, 0)) as total_capex,
-                SUM(COALESCE(opex_energy, 0) + COALESCE(opex_consumables, 0) + COALESCE(opex_insurance, 0) + COALESCE(opex_other, 0)) as total_opex,
-                SUM(COALESCE(maintenance_preventive, 0) + COALESCE(maintenance_corrective, 0) + COALESCE(maintenance_parts, 0)) as total_maintenance
+                COALESCE(SUM(tco_total), 0) as total_tco,
+                COALESCE(AVG(tco_total), 0) as average_tco,
+                COALESCE(AVG(tco_annual), 0) as average_annual_tco,
+                COALESCE(SUM(capex_purchase_price + COALESCE(capex_installation, 0) + COALESCE(capex_training, 0) + COALESCE(capex_other, 0)), 0) as total_capex,
+                COALESCE(SUM(COALESCE(opex_energy, 0) + COALESCE(opex_consumables, 0) + COALESCE(opex_insurance, 0) + COALESCE(opex_other, 0)), 0) as total_opex,
+                COALESCE(SUM(COALESCE(maintenance_preventive, 0) + COALESCE(maintenance_corrective, 0) + COALESCE(maintenance_parts, 0)), 0) as total_maintenance
             ')
             ->first();
 
-        // TCO by category
+        \Log::info('TCO Summary - Results:', [
+            'total_assets' => $summary->total_assets,
+            'total_tco' => $summary->total_tco,
+            'average_tco' => $summary->average_tco
+        ]);
+
+        // TCO by category - handle assets without category
         $byCategory = DB::table('tco_data')
             ->join('assets', 'tco_data.asset_id', '=', 'assets.id')
-            ->join('categories', 'assets.category_id', '=', 'categories.id')
+            ->leftJoin('categories', 'assets.category_id', '=', 'categories.id')
             ->where('assets.company_id', $companyId)
-            ->selectRaw('
-                categories.name as category,
+            ->selectRaw("
+                COALESCE(categories.name, 'Uncategorized') as category,
                 COUNT(*) as count,
-                SUM(tco_total) as total_tco,
-                AVG(tco_total) as average_tco
-            ')
+                COALESCE(SUM(tco_total), 0) as total_tco,
+                COALESCE(AVG(tco_total), 0) as average_tco
+            ")
             ->groupBy('categories.id', 'categories.name')
             ->get();
+
+        \Log::info('TCO Summary - Categories:', ['count' => $byCategory->count()]);
 
         return response()->json([
             'summary' => $summary,

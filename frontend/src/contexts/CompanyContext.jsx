@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import { companyService } from '../services';
 import { toast } from 'react-hot-toast';
+import { useAuth } from './AuthContext';
 
 const CompanyContext = createContext();
 
@@ -17,13 +18,20 @@ export const CompanyProvider = ({ children }) => {
   const [selectedCompany, setSelectedCompany] = useState(null);
   const [isLoading, setIsLoading] = useState(false);
 
+  const { isAuthenticated } = useAuth();
+
   useEffect(() => {
-    // Only fetch if user is authenticated (has token)
-    const token = localStorage.getItem('token');
-    if (token) {
+    // Fetch companies when authentication state becomes true.
+    // Also clear companies when user logs out.
+    if (isAuthenticated) {
       fetchCompanies();
+    } else {
+      setCompanies([]);
+      setSelectedCompany(null);
+      localStorage.removeItem('selectedCompanyId');
     }
-  }, []);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isAuthenticated]);
 
   const fetchCompanies = async () => {
     try {

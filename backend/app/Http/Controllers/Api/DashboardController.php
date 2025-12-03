@@ -15,55 +15,98 @@ class DashboardController extends Controller
     public function stats(Request $request): JsonResponse
     {
         $user = $request->user();
+        $isSystemAdmin = $user->hasRole('system_admin');
+        $isSuperAdmin = $user->hasRole('super_admin');
+        $isAdmin = $user->hasRole('admin');
         
-        // Get user's primary company or first company
-        $company = $user->companies()->wherePivot('is_primary', true)->first() 
-                   ?? $user->companies()->first();
-
-        if (!$company) {
-            return response()->json([
-                'totalAssets' => 0,
-                'assetsInMaintenance' => 0,
-                'dueMaintenance' => 0,
-                'totalValue' => 0,
-                'assetsByCategory' => [],
-                'assetsByStatus' => [],
-                'recentActivities' => [],
-                'maintenanceTrends' => [],
-                'costSummary' => [
-                    'total_purchase_cost' => 0,
-                    'total_maintenance_cost' => 0,
-                    'average_asset_value' => 0,
-                ],
-            ]);
+        // Determine company IDs based on role
+        $companyIds = [];
+        
+        if ($isSystemAdmin) {
+            // system_admin voit toutes les companies
+            $companyIds = null; // null = pas de restriction
+        } else {
+            // Récupérer les companies du user (super_admin, admin, collaborator)
+            $userCompanyIds = $user->companies()->pluck('companies.id')->toArray();
+            
+            if (empty($userCompanyIds)) {
+                // User sans company = pas de données
+                return response()->json([
+                    'totalAssets' => 0,
+                    'assetsInMaintenance' => 0,
+                    'dueMaintenance' => 0,
+                    'totalValue' => 0,
+                    'assetsByCategory' => [],
+                    'assetsByStatus' => [],
+                    'recentActivities' => [],
+                    'maintenanceTrends' => [],
+                    'costSummary' => [
+                        'total_purchase_cost' => 0,
+                        'total_maintenance_cost' => 0,
+                        'average_asset_value' => 0,
+                    ],
+                ]);
+            }
+            
+            // Si company_id fourni dans requête, vérifier que user y a accès
+            if ($request->has('company_id') && !empty($request->company_id)) {
+                if (in_array($request->company_id, $userCompanyIds)) {
+                    $companyIds = [$request->company_id];
+                } else {
+                    // User n'a pas accès à cette company
+                    return response()->json([
+                        'message' => 'Unauthorized. You do not have access to this company.'
+                    ], 403);
+                }
+            } else {
+                // Pas de filtre spécifique = utiliser toutes les companies du user
+                $companyIds = $userCompanyIds;
+            }
         }
 
-        $companyId = $company->id;
-
-        // Basic stats
-        $totalAssets = Asset::where('company_id', $companyId)->count();
-        $assetsInMaintenance = Asset::where('company_id', $companyId)
-            ->where('status', 'maintenance')
-            ->count();
+        // Basic stats - filtrer par companyIds
+        $assetsQuery = Asset::query();
+        if ($companyIds !== null) {
+            $assetsQuery->whereIn('company_id', $companyIds);
+        }
+        
+        $totalAssets = $assetsQuery->count();
+        
+        $maintenanceQuery = Asset::query();
+        if ($companyIds !== null) {
+            $maintenanceQuery->whereIn('company_id', $companyIds);
+        }
+        $assetsInMaintenance = $maintenanceQuery->where('status', 'maintenance')->count();
         
         // Calculate total current value
-        $assets = Asset::where('company_id', $companyId)->get();
+        $valueQuery = Asset::query();
+        if ($companyIds !== null) {
+            $valueQuery->whereIn('company_id', $companyIds);
+        }
+        $assets = $valueQuery->get();
         $totalValue = $assets->sum(function ($asset) {
             return $asset->calculateCurrentValue();
         });
 
         // Count due maintenance schedules
-        $dueMaintenance = MaintenanceSchedule::whereHas('asset', function($query) use ($companyId) {
-            $query->where('company_id', $companyId);
+        $dueMaintenance = MaintenanceSchedule::whereHas('asset', function($query) use ($companyIds) {
+            if ($companyIds !== null) {
+                $query->whereIn('company_id', $companyIds);
+            }
         })
         ->where('status', 'pending')
         ->where('next_due_date', '<=', now())
         ->count();
 
         // Assets by category
-        $assetsByCategory = DB::table('assets')
-            ->join('categories', 'assets.category_id', '=', 'categories.id')
-            ->where('assets.company_id', $companyId)
+        $categoryQuery = DB::table('assets')
+            ->join('categories', 'assets.category_id', '=', 'categories.id');
+        
+        if ($companyIds !== null) {
+            $categoryQuery->whereIn('assets.company_id', $companyIds);
+        }
+        
+        $assetsByCategory = $categoryQuery
             ->select('categories.name as category', DB::raw('COUNT(*) as count'))
             ->groupBy('categories.id', 'categories.name')
             ->get()
@@ -75,7 +118,12 @@ class DashboardController extends Controller
             });
 
         // Assets by status
-        $assetsByStatus = Asset::where('company_id', $companyId)
+        $statusQuery = Asset::query();
+        if ($companyIds !== null) {
+            $statusQuery->whereIn('company_id', $companyIds);
+        }
+        
+        $assetsByStatus = $statusQuery
             ->select('status', DB::raw('COUNT(*) as count'))
             ->groupBy('status')
             ->get()
@@ -87,8 +135,10 @@ class DashboardController extends Controller
             });
 
         // Recent activities (last 10 maintenance history)
-        $recentActivities = MaintenanceHistory::whereHas('asset', function($query) use ($companyId) {
-            $query->where('company_id', $companyId);
+        $recentActivities = MaintenanceHistory::whereHas('asset', function($query) use ($companyIds) {
+            if ($companyIds !== null) {
+                $query->whereIn('company_id', $companyIds);
+            }
         })
         ->with(['asset' => function($query) {
             $query->select('id', 'name');
@@ -108,9 +158,14 @@ class DashboardController extends Controller
         });
 
         // Maintenance trends (last 6 months)
-        $maintenanceTrends = DB::table('maintenance_history')
-            ->join('assets', 'maintenance_history.asset_id', '=', 'assets.id')
-            ->where('assets.company_id', $companyId)
+        $trendQuery = DB::table('maintenance_history')
+            ->join('assets', 'maintenance_history.asset_id', '=', 'assets.id');
+        
+        if ($companyIds !== null) {
+            $trendQuery->whereIn('assets.company_id', $companyIds);
+        }
+        
+        $maintenanceTrends = $trendQuery
             ->where('maintenance_history.created_at', '>=', now()->subMonths(6))
             ->select(
                 DB::raw("TO_CHAR(maintenance_history.created_at, 'YYYY-MM') as month"),
@@ -122,11 +177,20 @@ class DashboardController extends Controller
             ->get();
 
         // Cost summary
+        $purchaseCostQuery = Asset::query();
+        if ($companyIds !== null) {
+            $purchaseCostQuery->whereIn('company_id', $companyIds);
+        }
+        
+        $maintenanceCostQuery = MaintenanceHistory::whereHas('asset', function($query) use ($companyIds) {
+            if ($companyIds !== null) {
+                $query->whereIn('company_id', $companyIds);
+            }
+        });
+        
         $costSummary = [
-            'total_purchase_cost' => Asset::where('company_id', $companyId)->sum('purchase_price') ?? 0,
-            'total_maintenance_cost' => MaintenanceHistory::whereHas('asset', function($query) use ($companyId) {
-                $query->where('company_id', $companyId);
-            })->sum(DB::raw('COALESCE(actual_cost, cost, 0)')) ?? 0,
+            'total_purchase_cost' => $purchaseCostQuery->sum('purchase_price') ?? 0,
+            'total_maintenance_cost' => $maintenanceCostQuery->sum(DB::raw('COALESCE(actual_cost, cost, 0)')) ?? 0,
             'average_asset_value' => $totalAssets > 0 ? $totalValue / $totalAssets : 0,
         ];
 

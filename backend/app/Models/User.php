@@ -54,6 +54,21 @@ class User extends Authenticatable
     ];
 
     /**
+     * The accessors to append to the model's array form.
+     *
+     * @var array
+     */
+    protected $appends = ['company'];
+
+    /**
+     * Get the primary company for the user as an attribute
+     */
+    public function getCompanyAttribute()
+    {
+        return $this->companies()->wherePivot('is_primary', true)->first();
+    }
+
+    /**
      * Get the user who created this user
      */
     public function creator()

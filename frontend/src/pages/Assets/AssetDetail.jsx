@@ -3,10 +3,12 @@ import { useParams, useNavigate } from 'react-router-dom';
 import { assetService } from '../../services';
 import Button from '../../components/Common/Button';
 import { toast } from 'react-hot-toast';
+import { useLanguage } from '../../contexts/LanguageContext';
 
 export default function AssetDetail() {
   const { id } = useParams();
   const navigate = useNavigate();
+  const { t, language } = useLanguage();
   const [asset, setAsset] = useState(null);
   const [depreciation, setDepreciation] = useState(null);
   const [isLoading, setIsLoading] = useState(true);
@@ -22,12 +24,22 @@ export default function AssetDetail() {
         assetService.getById(id),
         assetService.getDepreciation(id).catch(() => null),
       ]);
+      // assetService.getById now returns the asset object (normalized)
       setAsset(assetResponse);
+
+      // Normalize depreciation payloads from the API. The backend may return
+      // either { current: {...}, schedule: [...] } or a flat object with
+      // keys like total_depreciation and schedule. We normalize to an object
+      // that contains schedule and total_depreciation/other fields at top-level.
       if (depreciationResponse) {
-        setDepreciation(depreciationResponse);
+        if (depreciationResponse.current) {
+          setDepreciation({ ...depreciationResponse.current, schedule: depreciationResponse.schedule });
+        } else {
+          setDepreciation(depreciationResponse);
+        }
       }
     } catch (error) {
-      toast.error('Erreur lors du chargement de l\'actif');
+      toast.error(t('error_loading_asset'));
       console.error(error);
     } finally {
       setIsLoading(false);
@@ -35,13 +47,13 @@ export default function AssetDetail() {
   };
 
   const handleDelete = async () => {
-    if (window.confirm('Êtes-vous sûr de vouloir supprimer cet actif ?')) {
+    if (window.confirm(t('delete_confirm'))) {
       try {
         await assetService.delete(id);
-        toast.success('Actif supprimé avec succès');
+        toast.success(t('asset_deleted'));
         navigate('/assets');
       } catch (error) {
-        toast.error('Erreur lors de la suppression');
+        toast.error(t('delete_error'));
         console.error(error);
       }
     }
@@ -50,7 +62,7 @@ export default function AssetDetail() {
   if (isLoading) {
     return (
       <div className="flex justify-center items-center h-64">
-        <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-600"></div>
+        <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-primary-600"></div>
       </div>
     );
   }
@@ -58,9 +70,9 @@ export default function AssetDetail() {
   if (!asset) {
     return (
       <div className="text-center py-12">
-        <p className="text-gray-500">Actif non trouvé</p>
+        <p className="text-gray-500">{t('asset_not_found')}</p>
         <Button onClick={() => navigate('/assets')} className="mt-4">
-          Retour à la liste
+          {t('back_to_list')}
         </Button>
       </div>
     );
@@ -68,7 +80,7 @@ export default function AssetDetail() {
 
   const formatCurrency = (value) => {
     const n = Number(value);
-    if (Number.isFinite(n)) return n.toFixed(2) + ' €';
+    if (Number.isFinite(n)) return n.toLocaleString(language === 'en' ? 'en-US' : 'fr-FR', { style: 'currency', currency: 'EUR' });
     return '-';
   };
 
@@ -76,7 +88,7 @@ export default function AssetDetail() {
     if (!value) return '-';
     const d = new Date(value);
     if (isNaN(d.getTime())) return 'Invalid Date';
-    return d.toLocaleDateString('fr-FR');
+    return d.toLocaleDateString(language === 'en' ? 'en-US' : 'fr-FR');
   };
 
   const calcAgeYears = (purchaseDate) => {
@@ -96,12 +108,15 @@ export default function AssetDetail() {
 
   const getStatusBadge = (status) => {
     const statusConfig = {
-      active: { bg: 'bg-green-100', text: 'text-green-800', label: 'Actif' },
-      maintenance: { bg: 'bg-yellow-100', text: 'text-yellow-800', label: 'En maintenance' },
-      retired: { bg: 'bg-gray-100', text: 'text-gray-800', label: 'Retiré' },
-      disposed: { bg: 'bg-red-100', text: 'text-red-800', label: 'Cédé' },
+      available: { bg: 'bg-green-100', text: 'text-green-800', label: t('available') },
+      in_use: { bg: 'bg-blue-100', text: 'text-blue-800', label: t('in_use') },
+      maintenance: { bg: 'bg-yellow-100', text: 'text-yellow-800', label: t('in_maintenance') },
+      retired: { bg: 'bg-gray-100', text: 'text-gray-800', label: t('retired') },
+      // Fallback for old values if any
+      active: { bg: 'bg-green-100', text: 'text-green-800', label: t('available') },
+      disposed: { bg: 'bg-red-100', text: 'text-red-800', label: t('retired') },
     };
-    const config = statusConfig[status] || statusConfig.active;
+    const config = statusConfig[status] || statusConfig.available;
     return (
       <span className={`px-3 py-1 text-sm font-medium rounded-full ${config.bg} ${config.text}`}>
         {config.label}
@@ -110,101 +125,123 @@ export default function AssetDetail() {
   };
 
   return (
-    <div>
-      {/* Header */}
-      <div className="mb-6">
-        <div className="flex justify-between items-start">
-          <div>
-            <Button variant="secondary" onClick={() => navigate('/assets')} className="mb-4">
-              ← Retour
-            </Button>
-            <h1 className="text-3xl font-bold text-gray-900">{asset.name}</h1>
-            <p className="mt-1 text-sm text-gray-600">Tag: {asset.asset_tag}</p>
-          </div>
-          <div className="flex space-x-3">
-            {getStatusBadge(asset.status)}
-            <Button variant="outline" onClick={() => navigate(`/assets/${id}/edit`)}>
-              Modifier
-            </Button>
-            <Button variant="danger" onClick={handleDelete}>
-              Supprimer
-            </Button>
+    <div className="min-h-screen bg-gray-50 p-4 md:p-6 lg:p-8">
+      <div className="max-w-7xl mx-auto">
+        {/* Header */}
+        <div className="mb-6">
+          <div className="flex flex-col md:flex-row md:justify-between md:items-start gap-4">
+            <div className="w-full md:w-auto">
+              <Button variant="secondary" onClick={() => navigate('/assets')} className="mb-4">
+                ← {t('back')}
+              </Button>
+              <h1 className="text-2xl md:text-4xl font-bold text-gray-900">{asset.name}</h1>
+              <p className="mt-1 text-sm text-gray-600">Tag: {asset.asset_tag}</p>
+            </div>
+            <div className="flex flex-col sm:flex-row gap-3 w-full md:w-auto">
+              {getStatusBadge(asset.status)}
+              <Button variant="outline" onClick={() => navigate(`/assets/${id}/edit`)} className="w-full sm:w-auto">
+                {t('edit')}
+              </Button>
+              <Button variant="danger" onClick={handleDelete} className="w-full sm:w-auto">
+                {t('delete')}
+              </Button>
+            </div>
           </div>
         </div>
-      </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* Main Info */}
-        <div className="lg:col-span-2 space-y-6">
-          {/* General Information */}
-          <div className="bg-white rounded-lg shadow-sm p-6">
-            <h2 className="text-lg font-semibold mb-4">Informations Générales</h2>
-            <div className="grid grid-cols-2 gap-4">
-              <div>
-                <p className="text-sm text-gray-500">Catégorie</p>
-                <p className="font-medium">{asset.category?.name || '-'}</p>
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+          {/* Main Info */}
+          <div className="lg:col-span-2 space-y-6">
+            {/* General Information */}
+            <div className="bg-white rounded-lg shadow-sm p-6">
+              <h2 className="text-lg font-semibold mb-4">{t('general_info')}</h2>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <p className="text-sm text-gray-500">{t('company')}</p>
+                  <p className="font-medium">{asset.company?.name || '-'}</p>
+                </div>
+                <div>
+                  <p className="text-sm text-gray-500">{t('assigned_to_label')}</p>
+                  <p className="font-medium">{asset.assigned_user?.name || '-'}</p>
+                </div>
+                <div>
+                  <p className="text-sm text-gray-500">{t('category_label')}</p>
+                  <p className="font-medium">{asset.category?.name || '-'}</p>
+                </div>
+                <div>
+                  <p className="text-sm text-gray-500">{t('location_label')}</p>
+                  {asset.location ? (
+                    <>
+                      <p className="font-medium">{asset.location.name}</p>
+                      {(asset.location.city || asset.location.country) && (
+                        <p className="text-sm text-gray-600">
+                          {asset.location.city && <span>{asset.location.city}</span>}
+                          {asset.location.city && asset.location.country && <span>, </span>}
+                          {asset.location.country && <span>{asset.location.country}</span>}
+                        </p>
+                      )}
+                    </>
+                  ) : (
+                    <p className="font-medium">-</p>
+                  )}
+                </div>
+                <div>
+                  <p className="text-sm text-gray-500">{t('serial_number_label')}</p>
+                  <p className="font-medium">{asset.serial_number || '-'}</p>
+                </div>
+                <div>
+                  <p className="text-sm text-gray-500">{t('model_label')}</p>
+                  <p className="font-medium">{asset.model || '-'}</p>
+                </div>
+                <div>
+                  <p className="text-sm text-gray-500">{t('manufacturer_label')}</p>
+                  <p className="font-medium">{asset.manufacturer || '-'}</p>
+                </div>
+                <div>
+                  <p className="text-sm text-gray-500">{t('supplier_label')}</p>
+                  <p className="font-medium">{asset.supplier || '-'}</p>
+                </div>
               </div>
-              <div>
-                <p className="text-sm text-gray-500">Localisation</p>
-                <p className="font-medium">{asset.location?.name || '-'}</p>
-              </div>
-              <div>
-                <p className="text-sm text-gray-500">Numéro de série</p>
-                <p className="font-medium">{asset.serial_number || '-'}</p>
-              </div>
-              <div>
-                <p className="text-sm text-gray-500">Modèle</p>
-                <p className="font-medium">{asset.model || '-'}</p>
-              </div>
-              <div>
-                <p className="text-sm text-gray-500">Fabricant</p>
-                <p className="font-medium">{asset.manufacturer || '-'}</p>
-              </div>
-              <div>
-                <p className="text-sm text-gray-500">Fournisseur</p>
-                <p className="font-medium">{asset.supplier || '-'}</p>
-              </div>
+              {asset.description && (
+                <div className="mt-4">
+                  <p className="text-sm text-gray-500">{t('description_label')}</p>
+                  <p className="mt-1">{asset.description}</p>
+                </div>
+              )}
             </div>
-            {asset.description && (
-              <div className="mt-4">
-                <p className="text-sm text-gray-500">Description</p>
-                <p className="mt-1">{asset.description}</p>
-              </div>
-            )}
-          </div>
 
-          {/* Financial Information */}
-          <div className="bg-white rounded-lg shadow-sm p-6">
-            <h2 className="text-lg font-semibold mb-4">Informations Financières</h2>
-            <div className="grid grid-cols-2 gap-4">
+            {/* Financial Information */}
+            <div className="bg-white rounded-lg shadow-sm p-6">
+              <h2 className="text-lg font-semibold mb-4">{t('financial_info')}</h2>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
-                <p className="text-sm text-gray-500">Prix d'achat</p>
+                <p className="text-sm text-gray-500">{t('purchase_cost_label')}</p>
                 <p className="font-medium text-lg">{formatCurrency(asset.purchase_price)}</p>
               </div>
               <div>
-                <p className="text-sm text-gray-500">Valeur actuelle</p>
+                <p className="text-sm text-gray-500">{t('current_value_label')}</p>
                 <p className="font-medium text-lg text-green-600">
                   {formatCurrency(asset.current_value ?? asset.purchase_price)}
                 </p>
               </div>
               <div>
-                <p className="text-sm text-gray-500">Date d'achat</p>
+                <p className="text-sm text-gray-500">{t('purchase_date_label')}</p>
                 <p className="font-medium">{formatDate(asset.purchase_date)}</p>
               </div>
               <div>
-                <p className="text-sm text-gray-500">Méthode d'amortissement</p>
-                <p className="font-medium capitalize">{(asset.depreciation_method && asset.depreciation_method.replace('_', ' ')) || 'Aucune'}</p>
+                <p className="text-sm text-gray-500">{t('depreciation_method_label')}</p>
+                <p className="font-medium capitalize">{(asset.depreciation_method && asset.depreciation_method.replace('_', ' ')) || t('none')}</p>
               </div>
               {asset.useful_life_years && (
                 <div>
-                  <p className="text-sm text-gray-500">Durée de vie utile</p>
-                  <p className="font-medium">{asset.useful_life_years} ans</p>
+                  <p className="text-sm text-gray-500">{t('useful_life_label')}</p>
+                  <p className="font-medium">{asset.useful_life_years} {t('years')}</p>
                 </div>
               )}
               {asset.salvage_value && (
                 <div>
-                  <p className="text-sm text-gray-500">Valeur résiduelle</p>
-                  <p className="font-medium">{parseFloat(asset.salvage_value).toFixed(2)} €</p>
+                  <p className="text-sm text-gray-500">{t('salvage_value_label')}</p>
+                  <p className="font-medium">{formatCurrency(asset.salvage_value)}</p>
                 </div>
               )}
             </div>
@@ -213,14 +250,14 @@ export default function AssetDetail() {
           {/* Depreciation Schedule */}
           {depreciation && depreciation.schedule && (
             <div className="bg-white rounded-lg shadow-sm p-6">
-              <h2 className="text-lg font-semibold mb-4">Calendrier d'Amortissement</h2>
+              <h2 className="text-lg font-semibold mb-4">{t('depreciation_schedule')}</h2>
               <div className="overflow-x-auto">
                 <table className="min-w-full divide-y divide-gray-200">
                   <thead className="bg-gray-50">
                     <tr>
-                      <th className="px-4 py-2 text-left text-xs font-medium text-gray-500 uppercase">Année</th>
-                      <th className="px-4 py-2 text-right text-xs font-medium text-gray-500 uppercase">Amortissement</th>
-                      <th className="px-4 py-2 text-right text-xs font-medium text-gray-500 uppercase">Valeur</th>
+                      <th className="px-4 py-2 text-left text-xs font-medium text-gray-500 uppercase">{t('year')}</th>
+                      <th className="px-4 py-2 text-right text-xs font-medium text-gray-500 uppercase">{t('depreciation_expense')}</th>
+                      <th className="px-4 py-2 text-right text-xs font-medium text-gray-500 uppercase">{t('book_value_end')}</th>
                     </tr>
                   </thead>
                   <tbody className="bg-white divide-y divide-gray-200">
@@ -242,23 +279,23 @@ export default function AssetDetail() {
         <div className="space-y-6">
           {/* Quick Stats */}
           <div className="bg-white rounded-lg shadow-sm p-6">
-            <h2 className="text-lg font-semibold mb-4">Statistiques</h2>
+            <h2 className="text-lg font-semibold mb-4">{t('statistics')}</h2>
             <div className="space-y-4">
               <div>
-                <p className="text-sm text-gray-500">Âge de l'actif</p>
+                <p className="text-sm text-gray-500">{t('asset_age')}</p>
                 <p className="font-medium">{(() => {
                   const age = calcAgeYears(asset.purchase_date);
-                  return typeof age === 'number' ? `${age} ans` : age;
+                  return typeof age === 'number' ? `${age} ${t('years')}` : age;
                 })()}</p>
               </div>
               {depreciation && (
                 <>
                   <div>
-                    <p className="text-sm text-gray-500">Dépréciation totale</p>
+                    <p className="text-sm text-gray-500">{t('total_depreciation')}</p>
                     <p className="font-medium text-red-600">{formatCurrency(depreciation.total_depreciation || 0)}</p>
                   </div>
                   <div>
-                    <p className="text-sm text-gray-500">% Déprécié</p>
+                    <p className="text-sm text-gray-500">{t('depreciated_percentage')}</p>
                     <p className="font-medium">{formatPercent(depreciation.total_depreciation, asset.purchase_price)}</p>
                   </div>
                 </>
@@ -299,6 +336,7 @@ export default function AssetDetail() {
             </Button>
           </div>
         </div>
+      </div>
       </div>
     </div>
   );

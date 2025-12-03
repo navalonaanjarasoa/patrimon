@@ -26,14 +26,39 @@ class AssetController extends Controller
      */
     public function index(Request $request): JsonResponse
     {
-        // Get user's company (fallback to first company if none attached)
-        $company = $request->user()->companies()->first();
-        if (!$company) {
-            $company = Company::first();
-        }
+        $user = $request->user();
+        
+        // Determine roles
+        $isSuperAdmin = $user->hasRole('super_admin');
+        $isSystemAdmin = $user->hasRole('system_admin'); // new role for global access
 
-        $query = Asset::where('company_id', $company->id)
-            ->with(['category', 'location']);
+        // Si company_id est fourni dans la requête (pour filtrage)
+        if ($request->has('company_id') && $request->company_id) {
+            $query = Asset::where('company_id', $request->company_id)
+                ->with(['category', 'location', 'company', 'assignedUser']);
+        }
+        // If user is system_admin, show all assets
+        elseif ($isSystemAdmin) {
+            $query = Asset::with(['category', 'location', 'company', 'assignedUser']);
+        }
+        // Otherwise (including super_admin standard), restrict to companies of the user
+        else {
+            // collect company ids the user belongs to
+            $companyIds = $user->companies()->pluck('id')->toArray();
+
+            if (empty($companyIds)) {
+                // no companies for this user - return empty paginated response
+                return response()->json([
+                    'data' => [],
+                    'total' => 0,
+                    'current_page' => 1,
+                    'last_page' => 1,
+                ]);
+            }
+
+            $query = Asset::whereIn('company_id', $companyIds)
+                ->with(['category', 'location', 'company', 'assignedUser']);
+        }
 
         // Filters
         if ($request->has('status')) {
@@ -75,11 +100,19 @@ class AssetController extends Controller
 
         $validator = Validator::make($request->all(), [
             'name' => 'required|string|max:255',
+            'asset_tag' => 'nullable|string|max:255',
             'serial_number' => 'nullable|string|unique:assets,serial_number',
+            'model' => 'nullable|string|max:255',
+            'manufacturer' => 'nullable|string|max:255',
+            'supplier' => 'nullable|string|max:255',
+            'description' => 'nullable|string',
             'category_id' => 'nullable|exists:categories,id',
             'location_id' => 'nullable|exists:locations,id',
+            'company_id' => 'nullable|exists:companies,id',
+            'assigned_to' => 'nullable|exists:users,id',
             'purchase_date' => 'nullable|date',
             'purchase_price' => 'nullable|numeric|min:0',
+            'warranty_expiration' => 'nullable|date',
             'status' => 'required|in:available,in_use,maintenance,retired',
             'condition' => 'required|in:excellent,good,fair,poor',
             'depreciation_method' => 'required|in:linear,declining_balance,units_of_production,none',
@@ -94,9 +127,12 @@ class AssetController extends Controller
             return response()->json(['errors' => $validator->errors()], 422);
         }
 
+        // Utiliser company_id fourni ou celui de l'utilisateur par défaut
+        $companyId = $request->company_id ?? $company->id;
+
         $asset = Asset::create(array_merge(
             $validator->validated(),
-            ['company_id' => $company->id]
+            ['company_id' => $companyId]
         ));
 
         // If asset status is 'maintenance', automatically create a maintenance schedule
@@ -126,7 +162,7 @@ class AssetController extends Controller
      */
     public function show(Asset $asset): JsonResponse
     {
-        $asset->load(['category', 'location', 'maintenanceSchedules', 'tcoData', 'attachments']);
+        $asset->load(['category', 'location', 'company', 'assignedUser', 'maintenanceSchedules', 'tcoData', 'attachments']);
         
         $depreciation = $this->depreciationService->calculate($asset);
         
@@ -143,11 +179,19 @@ class AssetController extends Controller
     {
         $validator = Validator::make($request->all(), [
             'name' => 'sometimes|string|max:255',
+            'asset_tag' => 'nullable|string|max:255',
             'serial_number' => 'sometimes|string|unique:assets,serial_number,' . $asset->id,
+            'model' => 'nullable|string|max:255',
+            'manufacturer' => 'nullable|string|max:255',
+            'supplier' => 'nullable|string|max:255',
+            'description' => 'nullable|string',
             'category_id' => 'nullable|exists:categories,id',
             'location_id' => 'nullable|exists:locations,id',
+            'company_id' => 'nullable|exists:companies,id',
+            'assigned_to' => 'nullable|exists:users,id',
             'purchase_date' => 'nullable|date',
             'purchase_price' => 'nullable|numeric|min:0',
+            'warranty_expiration' => 'nullable|date',
             'status' => 'sometimes|in:available,in_use,maintenance,retired',
             'condition' => 'sometimes|in:excellent,good,fair,poor',
             'units_used' => 'nullable|integer|min:0',

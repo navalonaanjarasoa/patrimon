@@ -8,8 +8,10 @@ import Input from '../../components/Common/Input';
 import Select from '../../components/Common/Select';
 import Pagination from '../../components/Common/Pagination';
 import { toast } from 'react-hot-toast';
+import { useLanguage } from '../../contexts/LanguageContext';
 
 export default function MaintenanceList() {
+  const { t } = useLanguage();
   const location = useLocation();
   const [activeTab, setActiveTab] = useState('schedules'); // schedules or history
   const [schedules, setSchedules] = useState([]);
@@ -56,7 +58,7 @@ export default function MaintenanceList() {
         setTotalPages(response?.last_page ?? response?.data?.last_page ?? 1);
       }
     } catch (error) {
-      toast.error('Erreur lors du chargement des données');
+      toast.error(t('maintenance_error_loading'));
       console.error(error);
     } finally {
       setIsLoading(false);
@@ -77,13 +79,13 @@ export default function MaintenanceList() {
     e.preventDefault();
     
     if (!formData.asset_id || !formData.title || !formData.scheduled_date) {
-      toast.error('Veuillez remplir tous les champs obligatoires');
+      toast.error(t('fill_required_fields'));
       return;
     }
 
     try {
       await maintenanceService.createSchedule(formData);
-      toast.success('Maintenance programmée avec succès');
+      toast.success(t('maintenance_scheduled_success'));
       setIsModalOpen(false);
       setFormData({
         asset_id: '',
@@ -97,7 +99,7 @@ export default function MaintenanceList() {
       });
       fetchData();
     } catch (error) {
-      toast.error('Erreur lors de la création');
+      toast.error(t('maintenance_error_create'));
       console.error(error);
     }
   };
@@ -107,7 +109,7 @@ export default function MaintenanceList() {
   };
 
   const handleMarkAsCompleted = async (schedule) => {
-    if (window.confirm('Marquer cette maintenance comme effectuée ?')) {
+    if (window.confirm(t('mark_as_completed'))) {
       try {
         // Create history entry (backend expects maintenance field names)
         const historyData = {
@@ -126,7 +128,7 @@ export default function MaintenanceList() {
         // Update schedule status or delete it
         await maintenanceService.deleteSchedule(schedule.id);
         
-        toast.success('Maintenance marquée comme effectuée');
+        toast.success(t('maintenance_completed_success'));
         fetchData();
       } catch (error) {
         console.error('Error marking as completed:', error);
@@ -139,7 +141,7 @@ export default function MaintenanceList() {
         } else if (error.response?.data?.message) {
           toast.error(error.response.data.message);
         } else {
-          toast.error('Erreur lors de la mise à jour');
+          toast.error(t('maintenance_error_update'));
         }
       }
     }
@@ -147,10 +149,10 @@ export default function MaintenanceList() {
 
   const getStatusBadge = (status) => {
     const statusConfig = {
-      pending: { bg: 'bg-yellow-100', text: 'text-yellow-800', label: 'En attente' },
-      in_progress: { bg: 'bg-blue-100', text: 'text-blue-800', label: 'En cours' },
-      completed: { bg: 'bg-green-100', text: 'text-green-800', label: 'Terminé' },
-      cancelled: { bg: 'bg-red-100', text: 'text-red-800', label: 'Annulé' },
+      pending: { bg: 'bg-yellow-100', text: 'text-yellow-800', label: t('status_pending') },
+      in_progress: { bg: 'bg-primary-100', text: 'text-primary-800', label: t('status_in_progress') },
+      completed: { bg: 'bg-green-100', text: 'text-green-800', label: t('status_completed') },
+      cancelled: { bg: 'bg-red-100', text: 'text-red-800', label: t('status_cancelled') },
     };
     const config = statusConfig[status] || statusConfig.pending;
     return (
@@ -162,9 +164,9 @@ export default function MaintenanceList() {
 
   const getTypeBadge = (type) => {
     const typeConfig = {
-      preventive: { bg: 'bg-blue-100', text: 'text-blue-800', label: 'Préventive' },
-      corrective: { bg: 'bg-orange-100', text: 'text-orange-800', label: 'Corrective' },
-      inspection: { bg: 'bg-purple-100', text: 'text-purple-800', label: 'Inspection' },
+      preventive: { bg: 'bg-primary-100', text: 'text-primary-800', label: t('type_preventive') },
+      corrective: { bg: 'bg-orange-100', text: 'text-orange-800', label: t('type_corrective') },
+      inspection: { bg: 'bg-purple-100', text: 'text-purple-800', label: t('type_inspection') },
     };
     const config = typeConfig[type] || typeConfig.preventive;
     return (
@@ -176,7 +178,7 @@ export default function MaintenanceList() {
 
   const schedulesColumns = [
     {
-      header: 'Actif',
+      header: t('asset_label'),
       render: (row) => (
         <div>
           <div className="font-medium text-gray-900">{row.asset?.name || '-'}</div>
@@ -185,37 +187,37 @@ export default function MaintenanceList() {
       ),
     },
     {
-      header: 'Type',
+      header: t('type_label'),
       render: (row) => getTypeBadge(row.type),
     },
     {
-      header: 'Titre',
+      header: t('title_label'),
       accessor: 'title',
     },
     {
-      header: 'Date programmée',
+      header: t('scheduled_date_label'),
       render: (row) => row.next_due_date ? new Date(row.next_due_date).toLocaleDateString('fr-FR') : '-',
     },
     {
-      header: 'Fréquence',
-      render: (row) => row.frequency_value ? `${row.frequency_value} jours` : 'Unique',
+      header: t('frequency_label'),
+      render: (row) => row.frequency_value ? `${row.frequency_value} ${t('days_suffix')}` : t('unique_frequency'),
     },
     {
-      header: 'Statut',
+      header: t('status_label'),
       render: (row) => getStatusBadge(row.status || 'active'),
     },
     {
-      header: 'Coût estimé',
+      header: t('estimated_cost_label'),
       render: (row) => row.estimated_cost ? `${parseFloat(row.estimated_cost).toFixed(2)} €` : '-',
     },
     {
-      header: 'Actions',
+      header: t('actions_label'),
       render: (row) => (
         <button
           onClick={() => handleMarkAsCompleted(row)}
           className="text-green-600 hover:text-green-800 text-sm font-medium"
         >
-          ✓ Effectué
+          {t('mark_done_action')}
         </button>
       ),
     },
@@ -223,7 +225,7 @@ export default function MaintenanceList() {
 
   const historyColumns = [
     {
-      header: 'Actif',
+      header: t('asset_label'),
       render: (row) => (
         <div>
           <div className="font-medium text-gray-900">{row.asset?.name || '-'}</div>
@@ -232,27 +234,27 @@ export default function MaintenanceList() {
       ),
     },
     {
-      header: 'Type',
+      header: t('type_label'),
       render: (row) => getTypeBadge(row.maintenance_type || row.type),
     },
     {
-      header: 'Titre',
+      header: t('title_label'),
       accessor: 'title',
     },
     {
-      header: 'Date réalisée',
+      header: t('performed_date_label'),
       render: (row) => row.performed_date ? new Date(row.performed_date).toLocaleDateString('fr-FR') : '-',
     },
     {
-      header: 'Coût réel',
+      header: t('actual_cost_label'),
       render: (row) => row.actual_cost ? `${parseFloat(row.actual_cost).toFixed(2)} €` : '-',
     },
     {
-      header: 'Technicien',
+      header: t('technician_label'),
       render: (row) => row.performed_by || '-',
     },
     {
-      header: 'Statut',
+      header: t('status_label'),
       render: (row) => getStatusBadge(row.status || 'completed'),
     },
   ];
@@ -263,13 +265,13 @@ export default function MaintenanceList() {
       <div className="mb-6">
         <div className="flex justify-between items-center">
           <div>
-            <h1 className="text-2xl font-bold text-gray-900">Gestion de la Maintenance</h1>
+            <h1 className="text-2xl font-bold text-gray-900">{t('maintenance_management')}</h1>
             <p className="mt-1 text-sm text-gray-600">
-              Planifiez et suivez les maintenances de vos actifs
+              {t('maintenance_subtitle')}
             </p>
           </div>
           <Button onClick={() => setIsModalOpen(true)}>
-            + Nouvelle Maintenance
+            + {t('new_maintenance')}
           </Button>
         </div>
       </div>
@@ -285,11 +287,11 @@ export default function MaintenanceList() {
               }}
               className={`py-4 px-1 border-b-2 font-medium text-sm ${
                 activeTab === 'schedules'
-                  ? 'border-blue-500 text-blue-600'
+                  ? 'border-primary-500 text-primary-600'
                   : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'
               }`}
             >
-              Plannings
+              {t('schedules_tab')}
             </button>
             <button
               onClick={() => {
@@ -298,11 +300,11 @@ export default function MaintenanceList() {
               }}
               className={`py-4 px-1 border-b-2 font-medium text-sm ${
                 activeTab === 'history'
-                  ? 'border-blue-500 text-blue-600'
+                  ? 'border-primary-500 text-primary-600'
                   : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'
               }`}
             >
-              Historique
+              {t('history_tab')}
             </button>
           </nav>
         </div>
@@ -329,13 +331,13 @@ export default function MaintenanceList() {
       <Modal
         isOpen={isModalOpen}
         onClose={() => setIsModalOpen(false)}
-        title="Nouvelle Maintenance"
+        title={t('new_maintenance')}
         size="lg"
       >
         <form onSubmit={handleSubmit}>
           <div className="space-y-4">
             <Select
-              label="Actif"
+              label={t('asset_label')}
               required
               value={formData.asset_id}
               onChange={(e) => handleChange('asset_id', e.target.value)}
@@ -346,41 +348,41 @@ export default function MaintenanceList() {
             />
             
             <Select
-              label="Type de maintenance"
+              label={t('maintenance_type_label')}
               required
               value={formData.maintenance_type}
               onChange={(e) => handleChange('maintenance_type', e.target.value)}
               options={[
-                { value: 'preventive', label: 'Préventive' },
-                { value: 'corrective', label: 'Corrective' },
-                { value: 'inspection', label: 'Inspection' },
+                { value: 'preventive', label: t('type_preventive') },
+                { value: 'corrective', label: t('type_corrective') },
+                { value: 'inspection', label: t('type_inspection') },
               ]}
             />
 
             <Input
-              label="Titre"
+              label={t('title_label')}
               required
               value={formData.title}
               onChange={(e) => handleChange('title', e.target.value)}
-              placeholder="Ex: Révision annuelle"
+              placeholder={t('title_placeholder')}
             />
 
             <div>
               <label className="block text-sm font-medium text-gray-700 mb-1">
-                Description
+                {t('description_label')}
               </label>
               <textarea
                 value={formData.description}
                 onChange={(e) => handleChange('description', e.target.value)}
                 rows={3}
-                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-                placeholder="Description détaillée..."
+                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500"
+                placeholder={t('description_placeholder')}
               />
             </div>
 
             <div className="grid grid-cols-2 gap-4">
               <Input
-                label="Date programmée"
+                label={t('scheduled_date_label')}
                 type="date"
                 required
                 value={formData.scheduled_date}
@@ -388,15 +390,15 @@ export default function MaintenanceList() {
               />
 
               <Input
-                label="Fréquence (jours)"
+                label={t('frequency_days_label')}
                 type="number"
                 value={formData.frequency_days}
                 onChange={(e) => handleChange('frequency_days', e.target.value)}
-                placeholder="Laisser vide pour une maintenance unique"
+                placeholder={t('frequency_placeholder')}
               />
 
               <Input
-                label="Coût estimé (€)"
+                label={t('estimated_cost_euro_label')}
                 type="number"
                 step="0.01"
                 value={formData.estimated_cost}
@@ -405,10 +407,10 @@ export default function MaintenanceList() {
               />
 
               <Input
-                label="Assigné à"
+                label={t('assigned_to_label')}
                 value={formData.assigned_to}
                 onChange={(e) => handleChange('assigned_to', e.target.value)}
-                placeholder="Nom du technicien"
+                placeholder={t('technician_placeholder')}
               />
             </div>
 
@@ -418,10 +420,10 @@ export default function MaintenanceList() {
                 variant="secondary"
                 onClick={() => setIsModalOpen(false)}
               >
-                Annuler
+                {t('cancel_button')}
               </Button>
               <Button type="submit">
-                Créer la maintenance
+                {t('create_maintenance_button')}
               </Button>
             </div>
           </div>

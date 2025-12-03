@@ -12,6 +12,7 @@ use App\Http\Controllers\Api\InventoryController;
 use App\Http\Controllers\Api\TcoController;
 use App\Http\Controllers\Api\DashboardController;
 use App\Http\Controllers\Api\UserController;
+use App\Http\Controllers\Api\TranslationController;
 
 /*
 |--------------------------------------------------------------------------
@@ -39,8 +40,18 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::get('dashboard/stats', [DashboardController::class, 'stats']);
 
     // Companies
-    Route::apiResource('companies', CompanyController::class);
+    // Routes spécifiques AVANT apiResource pour éviter les conflits
     Route::get('companies/{company}/assets', [CompanyController::class, 'assets']);
+    Route::get('companies/{company}/users', [CompanyController::class, 'users']);
+    Route::get('companies/{company}/categories', [CompanyController::class, 'categories']);
+    Route::get('companies/{company}/locations', [CompanyController::class, 'locations']);
+    Route::apiResource('companies', CompanyController::class);
+    
+    // Company delegation (SuperAdmin only)
+    Route::post('companies/{company}/assign-admin', [CompanyController::class, 'assignAdmin'])
+        ->middleware('role:super_admin');
+    Route::delete('companies/{company}/remove-admin', [CompanyController::class, 'removeAdmin'])
+        ->middleware('role:super_admin');
 
     // Assets
     Route::apiResource('assets', AssetController::class);
@@ -78,15 +89,59 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::put('items/{item}', [InventoryController::class, 'updateItem']);
     });
 
-    // TCO
+    // TCO - IMPORTANT: specific routes BEFORE generic routes
+    Route::get('tco/summary', [TcoController::class, 'summary']);
     Route::get('tco', [TcoController::class, 'index']);
     Route::get('assets/{asset}/tco', [TcoController::class, 'byAsset']);
     Route::post('assets/{asset}/tco', [TcoController::class, 'store']);
     Route::put('tco/{tco}', [TcoController::class, 'update']);
-    Route::get('tco/summary', [TcoController::class, 'summary']);
 
-    // Users
-    Route::apiResource('users', UserController::class);
+    // Users - Tous peuvent voir la liste
+    Route::get('users', [UserController::class, 'index']);
+    Route::get('users/{user}', [UserController::class, 'show']);
+    
+    // Users - Seuls SuperAdmin et Admin peuvent créer/modifier/supprimer
+    Route::middleware(['role:super_admin,admin'])->group(function () {
+        Route::post('users', [UserController::class, 'store']);
+        Route::put('users/{user}', [UserController::class, 'update']);
+        Route::delete('users/{user}', [UserController::class, 'destroy']);
+        Route::post('users/{user}/resend-invite', [UserController::class, 'resendInvite']);
+        Route::get('roles-permissions', [UserController::class, 'rolesAndPermissions']);
+    });
+    
+    // SuperAdmin only routes
+    Route::middleware(['role:super_admin'])->group(function () {
+        Route::post('users/{user}/permissions', [UserController::class, 'assignPermissions']);
+    });
+    
+    // Profile management - All authenticated users
     Route::put('users/profile', [UserController::class, 'updateProfile']);
     Route::put('users/password', [UserController::class, 'changePassword']);
+
+    // Translation routes
+    Route::post('translate', [TranslationController::class, 'translate']);
+    Route::post('translate/bulk', [TranslationController::class, 'translateBulk']);
+
+    // Debug endpoint to inspect current user, roles and companies (temporary)
+    Route::get('debug/me', function (\Illuminate\Http\Request $request) {
+        $user = $request->user();
+        if (!$user) {
+            return response()->json(['user' => null]);
+        }
+
+        $roles = $user->roles->pluck('name');
+        $companies = $user->companies()->get()->map(function ($c) {
+            return ['id' => $c->id, 'name' => $c->name];
+        });
+
+        return response()->json([
+            'user' => [
+                'id' => $user->id,
+                'email' => $user->email,
+                'name' => $user->name,
+            ],
+            'roles' => $roles,
+            'companies' => $companies,
+        ]);
+    });
 });
