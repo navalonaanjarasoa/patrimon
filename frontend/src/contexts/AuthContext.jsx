@@ -17,7 +17,7 @@ export const AuthProvider = ({ children }) => {
   const [loading, setLoading] = useState(true)
 
   useEffect(() => {
-    const loadUser = () => {
+    const loadUser = async () => {
       const storedUser = localStorage.getItem('user')
       const token = localStorage.getItem('token')
       
@@ -30,6 +30,20 @@ export const AuthProvider = ({ children }) => {
           const parsedUser = JSON.parse(storedUser)
           setUser(parsedUser)
           console.log('✅ AuthContext - User loaded:', parsedUser.email)
+          console.log('  User roles:', parsedUser.roles)
+          
+          // Automatically refresh user data from server to get latest roles/permissions
+          try {
+            console.log('🔄 AuthContext - Refreshing user data from server...')
+            const freshUser = await authService.getCurrentUser()
+            setUser(freshUser)
+            localStorage.setItem('user', JSON.stringify(freshUser))
+            console.log('✅ AuthContext - User refreshed with latest data')
+            console.log('  Fresh user roles:', freshUser.roles)
+          } catch (refreshError) {
+            console.warn('⚠️  Could not refresh user data:', refreshError)
+            // Keep the stored user data if refresh fails
+          }
         } catch (error) {
           console.error('❌ Error parsing stored user:', error)
           localStorage.removeItem('user')

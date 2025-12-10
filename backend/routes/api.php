@@ -75,6 +75,8 @@ Route::middleware('auth:sanctum')->group(function () {
         
         Route::get('history', [MaintenanceController::class, 'indexHistory']);
         Route::post('history', [MaintenanceController::class, 'storeHistory']);
+        Route::put('history/{id}', [MaintenanceController::class, 'updateHistory']);
+        Route::delete('history/{id}', [MaintenanceController::class, 'destroyHistory']);
     });
 
     // Inventory

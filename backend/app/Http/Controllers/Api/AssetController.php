@@ -135,6 +135,9 @@ class AssetController extends Controller
             ['company_id' => $companyId]
         ));
 
+        // Créer ou mettre à jour le TCO automatiquement pour le nouvel actif
+        \App\Http\Controllers\Api\TcoController::updateTcoOnAssetChange($asset->id);
+
         // If asset status is 'maintenance', automatically create a maintenance schedule
         if ($asset->status === 'maintenance') {
             MaintenanceSchedule::create([
@@ -177,6 +180,14 @@ class AssetController extends Controller
      */
     public function update(Asset $asset, Request $request): JsonResponse
     {
+        // Bloquer la modification si l'actif est en maintenance
+        if ($asset->status === 'maintenance') {
+            return response()->json([
+                'message' => 'Impossible de modifier un actif en maintenance',
+                'error' => 'asset_in_maintenance'
+            ], 403);
+        }
+        
         $validator = Validator::make($request->all(), [
             'name' => 'sometimes|string|max:255',
             'asset_tag' => 'nullable|string|max:255',
@@ -196,6 +207,9 @@ class AssetController extends Controller
             'condition' => 'sometimes|in:excellent,good,fair,poor',
             'units_used' => 'nullable|integer|min:0',
             'current_usage_value' => 'nullable|integer|min:0',
+            'useful_life_years' => 'nullable|integer|min:1|max:100',
+            'salvage_value' => 'nullable|numeric|min:0',
+            'depreciation_method' => 'nullable|in:linear,declining_balance,units_of_production',
         ]);
 
         if ($validator->fails()) {
@@ -204,6 +218,9 @@ class AssetController extends Controller
 
         $oldStatus = $asset->status;
         $asset->update($validator->validated());
+
+        // Recalculer le TCO si les données de base de l'actif ont changé
+        \App\Http\Controllers\Api\TcoController::updateTcoOnAssetChange($asset->id);
 
         // If status changed to 'maintenance', create a maintenance schedule
         if ($asset->status === 'maintenance' && $oldStatus !== 'maintenance') {
@@ -239,7 +256,14 @@ class AssetController extends Controller
      */
     public function destroy(Asset $asset): JsonResponse
     {
+        \Log::info('=== DELETING ASSET ===');
+        \Log::info('Asset ID: ' . $asset->id);
+        \Log::info('Asset Name: ' . $asset->name);
+        
+        // Hard delete - permanently remove from database
         $asset->delete();
+        
+        \Log::info('Asset permanently deleted from database');
 
         return response()->json([
             'message' => 'Asset deleted successfully'

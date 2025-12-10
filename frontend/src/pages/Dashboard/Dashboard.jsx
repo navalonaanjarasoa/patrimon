@@ -4,12 +4,11 @@ import { useAuth } from '../../contexts/AuthContext'
 import { usePermission } from '../../contexts/PermissionContext'
 import { useLanguage } from '../../contexts/LanguageContext'
 import { dashboardService, companyService } from '../../services'
-import { Package, Wrench, AlertCircle, TrendingUp, DollarSign, Building2, MapPin, Phone, Mail } from 'lucide-react'
-import { Chart as ChartJS, ArcElement, CategoryScale, LinearScale, BarElement, LineElement, PointElement, Title, Tooltip, Legend } from 'chart.js'
-import { Pie, Line } from 'react-chartjs-2'
+import { Package, Wrench, AlertCircle, TrendingUp, DollarSign, Building2, MapPin } from 'lucide-react'
+import { Chart as ChartJS, CategoryScale, LinearScale, BarElement, Title, Tooltip, Legend } from 'chart.js'
 
 // Register ChartJS components
-ChartJS.register(ArcElement, CategoryScale, LinearScale, BarElement, LineElement, PointElement, Title, Tooltip, Legend)
+ChartJS.register(CategoryScale, LinearScale, BarElement, Title, Tooltip, Legend)
 
 export default function Dashboard() {
   const { user } = useAuth()
@@ -114,53 +113,6 @@ export default function Dashboard() {
     },
   ]
 
-  // Chart data for assets by category
-  const categoryChartData = stats?.assetsByCategory && stats.assetsByCategory.length > 0 ? {
-    labels: stats.assetsByCategory.map(c => c.category),
-    datasets: [{
-      label: t('assets_by_category'),
-      data: stats.assetsByCategory.map(c => c.count),
-      backgroundColor: [
-        'rgba(255, 99, 132, 0.6)',
-        'rgba(54, 162, 235, 0.6)',
-        'rgba(255, 206, 86, 0.6)',
-        'rgba(75, 192, 192, 0.6)',
-        'rgba(153, 102, 255, 0.6)',
-        'rgba(255, 159, 64, 0.6)',
-      ],
-      borderColor: [
-        'rgba(255, 99, 132, 1)',
-        'rgba(54, 162, 235, 1)',
-        'rgba(255, 206, 86, 1)',
-        'rgba(75, 192, 192, 1)',
-        'rgba(153, 102, 255, 1)',
-        'rgba(255, 159, 64, 1)',
-      ],
-      borderWidth: 1,
-    }]
-  } : null
-
-  // Chart data for maintenance trends
-  const maintenanceTrendsData = stats?.maintenanceTrends && stats.maintenanceTrends.length > 0 ? {
-    labels: stats.maintenanceTrends.map(t => t.month),
-    datasets: [
-      {
-        label: t('maintenance_count'),
-        data: stats.maintenanceTrends.map(t => t.count),
-        borderColor: 'rgb(54, 162, 235)',
-        backgroundColor: 'rgba(54, 162, 235, 0.5)',
-        yAxisID: 'y',
-      },
-      {
-        label: `${t('total_cost')} (€)`,
-        data: stats.maintenanceTrends.map(t => parseFloat(t.total_cost)),
-        borderColor: 'rgb(255, 99, 132)',
-        backgroundColor: 'rgba(255, 99, 132, 0.5)',
-        yAxisID: 'y1',
-      },
-    ]
-  } : null
-
   return (
     <div>
       <div className="mb-8">
@@ -200,158 +152,122 @@ export default function Dashboard() {
 
       {/* Section Entreprise - UNIQUEMENT pour les Collaborateurs */}
       {isCollaborator && user?.company && (
-        <div className="bg-white rounded-lg shadow-md p-6 mb-8 border-l-4 border-primary-500">
-          <div className="flex items-start justify-between">
-            <div className="flex-1">
-              <div className="flex items-center mb-4">
-                <Building2 className="h-6 w-6 text-primary-600 mr-3" />
-                <h2 className="text-2xl font-bold text-gray-900">{user.company.name}</h2>
+        <div className="bg-white rounded-lg shadow-sm border border-gray-200 mb-6 p-4">
+          <div className="flex flex-wrap items-center gap-6">
+            {/* Nom de l'entreprise */}
+            <div className="flex items-center space-x-2">
+              <div className="bg-gray-100 p-2 rounded-lg">
+                <Building2 className="h-5 w-5 text-gray-700" />
               </div>
-              
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                {user.company.description && (
-                  <div className="md:col-span-2">
-                    <p className="text-sm font-medium text-gray-500 mb-1">{t('description')}</p>
-                    <p className="text-base text-gray-900">{user.company.description}</p>
-                  </div>
-                )}
-                
-                {user.company.address && (
-                  <div className="flex items-start">
-                    <MapPin className="h-5 w-5 text-gray-400 mr-2 mt-0.5 flex-shrink-0" />
-                    <div>
-                      <p className="text-sm font-medium text-gray-500">{t('address')}</p>
-                      <p className="text-base text-gray-900">{user.company.address}</p>
-                    </div>
-                  </div>
-                )}
-                
-                {user.company.phone && (
-                  <div className="flex items-start">
-                    <Phone className="h-5 w-5 text-gray-400 mr-2 mt-0.5 flex-shrink-0" />
-                    <div>
-                      <p className="text-sm font-medium text-gray-500">{t('phone')}</p>
-                      <p className="text-base text-gray-900">{user.company.phone}</p>
-                    </div>
-                  </div>
-                )}
-                
-                {user.company.email && (
-                  <div className="flex items-start">
-                    <Mail className="h-5 w-5 text-gray-400 mr-2 mt-0.5 flex-shrink-0" />
-                    <div>
-                      <p className="text-sm font-medium text-gray-500">{t('email')}</p>
-                      <p className="text-base text-gray-900">{user.company.email}</p>
-                    </div>
-                  </div>
-                )}
-                
-                {user.company.website && (
-                  <div className="flex items-start">
-                    <Building2 className="h-5 w-5 text-gray-400 mr-2 mt-0.5 flex-shrink-0" />
-                    <div>
-                      <p className="text-sm font-medium text-gray-500">{t('website')}</p>
-                      <a 
-                        href={user.company.website} 
-                        target="_blank" 
-                        rel="noopener noreferrer"
-                        className="text-base text-primary-600 hover:text-primary-700 hover:underline"
-                      >
-                        {user.company.website}
-                      </a>
-                    </div>
-                  </div>
-                )}
-              </div>
-              
-              {user.company.industry && (
-                <div className="mt-4 pt-4 border-t border-gray-200">
-                  <p className="text-sm font-medium text-gray-500 mb-1">{t('industry')}</p>
-                  <span className="inline-block px-3 py-1 bg-primary-50 text-primary-700 rounded-full text-sm font-medium">
-                    {user.company.industry}
-                  </span>
-                </div>
-              )}
+              <h2 className="text-lg font-bold text-gray-900">{user.company.name}</h2>
             </div>
+
+            {/* Informations en ligne */}
+            {user.company.address && (
+              <div className="flex items-center space-x-2">
+                <MapPin className="h-4 w-4 text-gray-500" />
+                <div>
+                  <p className="text-xs font-semibold text-gray-500 uppercase">Adresse</p>
+                  <p className="text-xs text-gray-900 font-medium">{user.company.address}</p>
+                </div>
+              </div>
+            )}
+
+            {user.company.tax_id && (
+              <div className="flex items-center space-x-2">
+                <svg className="h-4 w-4 text-green-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+                </svg>
+                <div>
+                  <p className="text-xs font-semibold text-gray-500 uppercase">Tax ID</p>
+                  <p className="text-xs text-gray-900 font-medium">{user.company.tax_id}</p>
+                </div>
+              </div>
+            )}
+
+            {user.company.created_at && (
+              <div className="flex items-center space-x-2">
+                <svg className="h-4 w-4 text-purple-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
+                </svg>
+                <div>
+                  <p className="text-xs font-semibold text-gray-500 uppercase">Créé le</p>
+                  <p className="text-xs text-gray-900 font-medium">
+                    {new Date(user.company.created_at).toLocaleDateString(language === 'en' ? 'en-US' : 'fr-FR', {
+                      day: 'numeric',
+                      month: 'long',
+                      year: 'numeric'
+                    })}
+                  </p>
+                </div>
+              </div>
+            )}
+
+            {/* Badge Actif - aligné à gauche aussi */}
+            <span className="px-2.5 py-1 bg-green-50 text-green-700 text-xs font-semibold rounded-full border border-green-200">
+              ● Actif
+            </span>
           </div>
         </div>
       )}
 
       {/* Fallback: afficher les données de companies[0] si company n'existe pas encore - UNIQUEMENT pour Collaborateurs */}
       {isCollaborator && !user?.company && user?.companies && user.companies.length > 0 && (
-        <div className="bg-white rounded-lg shadow-md p-6 mb-8 border-l-4 border-primary-500">
-          <div className="flex items-start justify-between">
-            <div className="flex-1">
-              <div className="flex items-center mb-4">
-                <Building2 className="h-6 w-6 text-primary-600 mr-3" />
-                <h2 className="text-2xl font-bold text-gray-900">{user.companies[0].name}</h2>
+        <div className="bg-white rounded-lg shadow-sm border border-gray-200 mb-6 p-4">
+          <div className="flex flex-wrap items-center gap-6">
+            {/* Nom de l'entreprise */}
+            <div className="flex items-center space-x-2">
+              <div className="bg-gray-100 p-2 rounded-lg">
+                <Building2 className="h-5 w-5 text-gray-700" />
               </div>
-              
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                {user.companies[0].description && (
-                  <div className="md:col-span-2">
-                    <p className="text-sm font-medium text-gray-500 mb-1">{t('description')}</p>
-                    <p className="text-base text-gray-900">{user.companies[0].description}</p>
-                  </div>
-                )}
-                
-                {user.companies[0].address && (
-                  <div className="flex items-start">
-                    <MapPin className="h-5 w-5 text-gray-400 mr-2 mt-0.5 flex-shrink-0" />
-                    <div>
-                      <p className="text-sm font-medium text-gray-500">{t('address')}</p>
-                      <p className="text-base text-gray-900">{user.companies[0].address}</p>
-                    </div>
-                  </div>
-                )}
-                
-                {user.companies[0].phone && (
-                  <div className="flex items-start">
-                    <Phone className="h-5 w-5 text-gray-400 mr-2 mt-0.5 flex-shrink-0" />
-                    <div>
-                      <p className="text-sm font-medium text-gray-500">{t('phone')}</p>
-                      <p className="text-base text-gray-900">{user.companies[0].phone}</p>
-                    </div>
-                  </div>
-                )}
-                
-                {user.companies[0].email && (
-                  <div className="flex items-start">
-                    <Mail className="h-5 w-5 text-gray-400 mr-2 mt-0.5 flex-shrink-0" />
-                    <div>
-                      <p className="text-sm font-medium text-gray-500">{t('email')}</p>
-                      <p className="text-base text-gray-900">{user.companies[0].email}</p>
-                    </div>
-                  </div>
-                )}
-                
-                {user.companies[0].website && (
-                  <div className="flex items-start">
-                    <Building2 className="h-5 w-5 text-gray-400 mr-2 mt-0.5 flex-shrink-0" />
-                    <div>
-                      <p className="text-sm font-medium text-gray-500">{t('website')}</p>
-                      <a 
-                        href={user.companies[0].website} 
-                        target="_blank" 
-                        rel="noopener noreferrer"
-                        className="text-base text-primary-600 hover:text-primary-700 hover:underline"
-                      >
-                        {user.companies[0].website}
-                      </a>
-                    </div>
-                  </div>
-                )}
-              </div>
-              
-              {user.companies[0].industry && (
-                <div className="mt-4 pt-4 border-t border-gray-200">
-                  <p className="text-sm font-medium text-gray-500 mb-1">{t('industry')}</p>
-                  <span className="inline-block px-3 py-1 bg-primary-50 text-primary-700 rounded-full text-sm font-medium">
-                    {user.companies[0].industry}
-                  </span>
-                </div>
-              )}
+              <h2 className="text-lg font-bold text-gray-900">{user.companies[0].name}</h2>
             </div>
+
+            {/* Informations en ligne */}
+            {user.companies[0].address && (
+              <div className="flex items-center space-x-2">
+                <MapPin className="h-4 w-4 text-gray-500" />
+                <div>
+                  <p className="text-xs font-semibold text-gray-500 uppercase">Adresse</p>
+                  <p className="text-xs text-gray-900 font-medium">{user.companies[0].address}</p>
+                </div>
+              </div>
+            )}
+
+            {user.companies[0].tax_id && (
+              <div className="flex items-center space-x-2">
+                <svg className="h-4 w-4 text-green-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+                </svg>
+                <div>
+                  <p className="text-xs font-semibold text-gray-500 uppercase">Tax ID</p>
+                  <p className="text-xs text-gray-900 font-medium">{user.companies[0].tax_id}</p>
+                </div>
+              </div>
+            )}
+
+            {user.companies[0].created_at && (
+              <div className="flex items-center space-x-2">
+                <svg className="h-4 w-4 text-purple-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
+                </svg>
+                <div>
+                  <p className="text-xs font-semibold text-gray-500 uppercase">Créé le</p>
+                  <p className="text-xs text-gray-900 font-medium">
+                    {new Date(user.companies[0].created_at).toLocaleDateString(language === 'en' ? 'en-US' : 'fr-FR', {
+                      day: 'numeric',
+                      month: 'long',
+                      year: 'numeric'
+                    })}
+                  </p>
+                </div>
+              </div>
+            )}
+
+            {/* Badge Actif - aligné à gauche aussi */}
+            <span className="px-2.5 py-1 bg-green-50 text-green-700 text-xs font-semibold rounded-full border border-green-200">
+              ● Actif
+            </span>
           </div>
         </div>
       )}
@@ -417,24 +333,66 @@ export default function Dashboard() {
 
       {/* Charts and Activities */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-8">
-        {/* Assets by Category Chart */}
-        <div className="bg-white rounded-lg shadow p-6">
-          <h3 className="text-lg font-semibold text-gray-900 mb-4">
-            {t('assets_by_category')}
-          </h3>
-          {categoryChartData ? (
-            <div className="flex justify-center">
-              <div style={{ maxWidth: '300px', maxHeight: '300px' }}>
-                <Pie data={categoryChartData} options={{ responsive: true, maintainAspectRatio: true }} />
+        {/* Assets by Category Table */}
+        <div className="bg-white rounded-lg shadow overflow-hidden">
+          <div className="px-6 py-4 border-b border-gray-200 bg-gray-50">
+            <h3 className="text-lg font-semibold text-gray-900">
+              {t('assets_by_category')}
+            </h3>
+          </div>
+          <div className="overflow-x-auto">
+            {stats?.assetsByCategory && stats.assetsByCategory.length > 0 ? (
+              <table className="min-w-full divide-y divide-gray-200">
+                <thead className="bg-gray-50">
+                  <tr>
+                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                      {t('category_column')}
+                    </th>
+                    <th className="px-6 py-3 text-center text-xs font-medium text-gray-500 uppercase tracking-wider">
+                      {t('assets_column')}
+                    </th>
+                  </tr>
+                </thead>
+                <tbody className="bg-white divide-y divide-gray-200">
+                  {stats.assetsByCategory.map((category, index) => (
+                    <tr key={index} className="hover:bg-gray-50">
+                      <td className="px-6 py-4 whitespace-nowrap">
+                        <div className="flex items-center">
+                          <div className="w-3 h-3 rounded-full mr-3" style={{
+                            backgroundColor: ['#ef4444', '#3b82f6', '#f59e0b', '#10b981', '#8b5cf6'][index % 5]
+                          }}></div>
+                          <span className="text-sm font-medium text-gray-900">
+                            {category.category || 'N/A'}
+                          </span>
+                        </div>
+                      </td>
+                      <td className="px-6 py-4 whitespace-nowrap text-center">
+                        <span className="px-3 py-1 inline-flex text-xs leading-5 font-semibold rounded-full bg-blue-100 text-blue-800">
+                          {category.count}
+                        </span>
+                      </td>
+                    </tr>
+                  ))}
+                  <tr className="bg-gray-50 font-bold">
+                    <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
+                      {t('total_row')}
+                    </td>
+                    <td className="px-6 py-4 whitespace-nowrap text-center">
+                      <span className="px-3 py-1 inline-flex text-xs leading-5 font-semibold rounded-full bg-blue-100 text-blue-800">
+                        {stats.assetsByCategory.reduce((sum, cat) => sum + cat.count, 0)}
+                      </span>
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            ) : (
+              <div className="text-center py-12">
+                <Package className="h-12 w-12 text-gray-400 mx-auto mb-2" />
+                <p className="text-gray-500">{t('no_category_data')}</p>
+                <p className="text-sm text-gray-400 mt-1">{t('add_categories_hint')}</p>
               </div>
-            </div>
-          ) : (
-            <div className="text-center py-12">
-              <Package className="h-12 w-12 text-gray-400 mx-auto mb-2" />
-              <p className="text-gray-500">{t('no_category_data')}</p>
-              <p className="text-sm text-gray-400 mt-1">{t('add_categories_hint')}</p>
-            </div>
-          )}
+            )}
+          </div>
         </div>
 
         {/* Assets by Status */}
@@ -476,45 +434,75 @@ export default function Dashboard() {
       </div>
 
       {/* Maintenance Trends */}
-      {maintenanceTrendsData && (
+      {stats?.maintenanceTrends && stats.maintenanceTrends.length > 0 && (
         <div className="bg-white rounded-lg shadow p-6 mb-8">
-          <h3 className="text-lg font-semibold text-gray-900 mb-4">
-            {t('maintenance_trends')}
-          </h3>
-          <Line 
-            data={maintenanceTrendsData} 
-            options={{ 
-              responsive: true,
-              interaction: {
-                mode: 'index',
-                intersect: false,
-              },
-              stacked: false,
-              scales: {
-                y: {
-                  type: 'linear',
-                  display: true,
-                  position: 'left',
-                  title: {
-                    display: true,
-                    text: t('maintenance_count')
-                  }
-                },
-                y1: {
-                  type: 'linear',
-                  display: true,
-                  position: 'right',
-                  grid: {
-                    drawOnChartArea: false,
-                  },
-                  title: {
-                    display: true,
-                    text: `${t('total_cost')} (€)`
-                  }
-                },
-              },
-            }} 
-          />
+          <div className="flex justify-between items-center mb-4">
+            <h3 className="text-lg font-semibold text-gray-900">
+              {t('maintenance_trends')}
+            </h3>
+            {stats.maintenancePeriod && stats.maintenancePeriod.first_date && stats.maintenancePeriod.last_date && (
+              <span className="text-sm text-gray-600">
+                {new Date(stats.maintenancePeriod.first_date).toLocaleDateString(language === 'en' ? 'en-US' : 'fr-FR')}
+                {' '} - {' '}
+                {new Date(stats.maintenancePeriod.last_date).toLocaleDateString(language === 'en' ? 'en-US' : 'fr-FR')}
+              </span>
+            )}
+          </div>
+          <div className="overflow-x-auto">
+            <table className="min-w-full divide-y divide-gray-200">
+              <thead className="bg-gray-50">
+                <tr>
+                  <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                    {t('day')}
+                  </th>
+                  <th className="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">
+                    {t('maintenance_count')}
+                  </th>
+                  <th className="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">
+                    {t('total_cost')} (€)
+                  </th>
+                </tr>
+              </thead>
+              <tbody className="bg-white divide-y divide-gray-200">
+                {stats.maintenanceTrends.map((trend, index) => (
+                  <tr key={index} className="hover:bg-gray-50">
+                    <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">
+                      {new Date(trend.day).toLocaleDateString(language === 'en' ? 'en-US' : 'fr-FR', {
+                        weekday: 'short',
+                        year: 'numeric',
+                        month: 'short',
+                        day: 'numeric'
+                      })}
+                    </td>
+                    <td className="px-6 py-4 whitespace-nowrap text-sm text-right text-gray-700">
+                      {trend.count}
+                    </td>
+                    <td className="px-6 py-4 whitespace-nowrap text-sm text-right font-medium text-gray-900">
+                      {parseFloat(trend.total_cost).toLocaleString(language === 'en' ? 'en-US' : 'fr-FR', {
+                        minimumFractionDigits: 2,
+                        maximumFractionDigits: 2
+                      })} €
+                    </td>
+                  </tr>
+                ))}
+                {/* Ligne de total */}
+                <tr className="bg-gray-50 font-semibold">
+                  <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
+                    {t('total')}
+                  </td>
+                  <td className="px-6 py-4 whitespace-nowrap text-sm text-right text-gray-900">
+                    {stats.maintenanceTrends.reduce((sum, t) => sum + parseInt(t.count), 0)}
+                  </td>
+                  <td className="px-6 py-4 whitespace-nowrap text-sm text-right text-gray-900">
+                    {stats.maintenanceTrends.reduce((sum, t) => sum + parseFloat(t.total_cost), 0).toLocaleString(language === 'en' ? 'en-US' : 'fr-FR', {
+                      minimumFractionDigits: 2,
+                      maximumFractionDigits: 2
+                    })} €
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
         </div>
       )}
 
@@ -603,3 +591,4 @@ export default function Dashboard() {
     </div>
   )
 }
+

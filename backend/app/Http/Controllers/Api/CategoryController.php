@@ -12,13 +12,20 @@ class CategoryController extends Controller
 {
     public function index(Request $request): JsonResponse
     {
-        $company = $request->user()->companies()->first();
+        $user = $request->user();
         
-        $categories = Category::query()
-            ->when($company, function($query) use ($company) {
-                return $query->where('company_id', $company->id);
-            })
-            ->get();
+        // Super admin peut voir toutes les catégories
+        if ($user->hasRole('super_admin')) {
+            $categories = Category::all();
+        } else {
+            // Les autres utilisateurs ne voient que les catégories de leur entreprise
+            $company = $user->companies()->first();
+            $categories = Category::query()
+                ->when($company, function($query) use ($company) {
+                    return $query->where('company_id', $company->id);
+                })
+                ->get();
+        }
 
         return response()->json($categories);
     }
@@ -79,7 +86,14 @@ class CategoryController extends Controller
 
     public function destroy(Category $category): JsonResponse
     {
+        \Log::info('=== DELETING CATEGORY ===');
+        \Log::info('Category ID: ' . $category->id);
+        \Log::info('Category Name: ' . $category->name);
+        
+        // Hard delete - permanently remove from database
         $category->delete();
+        
+        \Log::info('Category permanently deleted from database');
 
         return response()->json([
             'message' => 'Category deleted successfully'

@@ -46,3 +46,19 @@ body {
     @apply w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-primary-500;
   }
 }
+
+/* Fast mode: reduce animation and transition times to speed up UI for testing */
+html.fast-mode * {
+  /* Make transitions and animations very short; use !important to override utility classes when needed */
+  transition-duration: 50ms !important;
+  animation-duration: 50ms !important;
+  animation-delay: 0ms !important;
+}
+
+/* Some library-specific helpers */
+html.fast-mode .animate-spin { animation-duration: 100ms !important; }
+html.fast-mode .transition-all { transition-duration: 50ms !important; }
+html.fast-mode .duration-300 { transition-duration: 50ms !important; }
+html.fast-mode .duration-200 { transition-duration: 40ms !important; }
+html.fast-mode .duration-500 { transition-duration: 80ms !important; }
+

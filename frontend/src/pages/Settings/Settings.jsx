@@ -310,10 +310,7 @@ export default function Settings() {
                 required
                 value={formData.company_id || ''}
                 onChange={(e) => handleChange('company_id', e.target.value)}
-                options={[
-                  { value: '', label: t('select_company_placeholder') },
-                  ...companies.map(company => ({ value: company.id, label: company.name }))
-                ]}
+                options={companies.map(company => ({ value: company.id, label: company.name }))}
               />
             )}
             <Input
@@ -352,10 +349,7 @@ export default function Settings() {
                 required
                 value={formData.company_id || ''}
                 onChange={(e) => handleChange('company_id', e.target.value)}
-                options={[
-                  { value: '', label: t('select_company_placeholder') },
-                  ...companies.map(company => ({ value: company.id, label: company.name }))
-                ]}
+                options={companies.map(company => ({ value: company.id, label: company.name }))}
               />
             )}
             <Input

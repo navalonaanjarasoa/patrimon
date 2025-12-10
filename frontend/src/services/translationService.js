@@ -47,7 +47,9 @@ class TranslationService {
   }
 
   /**
-   * Langues supportées par DeepL
+   * Langues supportées par DeepL avec traductions automatiques
+   * Note: FR et EN ont des traductions complètes pré-chargées
+   * Les autres langues seront traduites automatiquement via l'API DeepL
    */
   getSupportedLanguages() {
     return [
@@ -60,7 +62,7 @@ class TranslationService {
       { code: 'es', name: 'Spanish', flag: '🇪🇸' },
       { code: 'et', name: 'Estonian', flag: '🇪🇪' },
       { code: 'fi', name: 'Finnish', flag: '🇫🇮' },
-      { code: 'fr', name: 'French', flag: '🇫🇷' },
+      { code: 'fr', name: 'Français', flag: '🇫🇷' },
       { code: 'hu', name: 'Hungarian', flag: '🇭🇺' },
       { code: 'id', name: 'Indonesian', flag: '🇮🇩' },
       { code: 'it', name: 'Italian', flag: '🇮🇹' },

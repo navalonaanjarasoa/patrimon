@@ -28,43 +28,72 @@ class UserController extends Controller
             return response()->json(['users' => $users]);
         }
 
-        // SuperAdmin voit tous les utilisateurs de TOUTES ses entreprises
+        // SuperAdmin voit tous les utilisateurs de TOUTES ses entreprises + les utilisateurs non assignés
         if ($currentUser->hasRole('super_admin')) {
             $companies = $currentUser->companies;
             
             \Log::info('SuperAdmin Companies: ' . $companies->pluck('name')->implode(', '));
 
             if ($companies->isEmpty()) {
-                \Log::warning('SuperAdmin has no companies - returning empty list');
-                return response()->json(['users' => []]);
+                \Log::warning('SuperAdmin has no companies - returning only unassigned users');
+                // Retourner les utilisateurs sans entreprise
+                $users = User::whereDoesntHave('companies')
+                    ->with('roles', 'permissions', 'companies')
+                    ->get();
+                return response()->json(['users' => $users]);
             }
 
             // Récupérer tous les utilisateurs de TOUTES les entreprises du SuperAdmin
             $companyIds = $companies->pluck('id');
-            $users = User::whereHas('companies', function($query) use ($companyIds) {
-                $query->whereIn('companies.id', $companyIds);
+            
+            // IMPORTANT: Inclure les utilisateurs assignés OU non assignés
+            $users = User::where(function($query) use ($companyIds) {
+                // Utilisateurs dans les entreprises du SuperAdmin
+                $query->whereHas('companies', function($subQuery) use ($companyIds) {
+                    $subQuery->whereIn('companies.id', $companyIds);
+                })
+                // OU utilisateurs sans entreprise (non assignés)
+                ->orWhereDoesntHave('companies');
             })->with('roles', 'permissions', 'companies')->get();
             
             // Supprimer les doublons (un utilisateur peut être dans plusieurs entreprises)
             $users = $users->unique('id')->values();
             
-            \Log::info('SuperAdmin - Total users across all companies: ' . $users->count());
+            \Log::info('SuperAdmin - Total users (including unassigned): ' . $users->count());
             \Log::info('User Names: ' . $users->pluck('name')->implode(', '));
 
             return response()->json(['users' => $users]);
         }
 
-        // Admin et Collaborateur voient seulement les utilisateurs de leur entreprise (sans super_admins)
+        // Admin et Collaborateur voient seulement les utilisateurs de leur entreprise + non assignés (sans super_admins)
         $company = $currentUser->companies()->first();
         
         \Log::info('User Company: ' . ($company ? $company->name . ' (ID: ' . $company->id . ')' : 'NONE'));
 
         if (!$company) {
-            \Log::warning('User has no company - returning empty list');
-            return response()->json(['users' => []]);
+            \Log::warning('User has no company - returning only unassigned users');
+            // Retourner uniquement les utilisateurs sans entreprise
+            $users = User::whereDoesntHave('companies')
+                ->with('roles', 'permissions', 'companies')
+                ->get();
+                
+            // Filtrer les super_admins
+            $users = $users->filter(function($user) {
+                return !$user->hasRole('super_admin');
+            })->values();
+            
+            return response()->json(['users' => $users]);
         }
 
-        $users = $company->users()->with('roles', 'permissions', 'companies')->get();
+        // Récupérer les utilisateurs de l'entreprise + les utilisateurs non assignés
+        $users = User::where(function($query) use ($company) {
+            // Utilisateurs dans l'entreprise
+            $query->whereHas('companies', function($subQuery) use ($company) {
+                $subQuery->where('companies.id', $company->id);
+            })
+            // OU utilisateurs sans entreprise (non assignés)
+            ->orWhereDoesntHave('companies');
+        })->with('roles', 'permissions', 'companies')->get();
         
         \Log::info('Users in company BEFORE filter: ' . $users->count());
 
@@ -188,10 +217,33 @@ class UserController extends Controller
         if ($currentUser->hasRole('system_admin')) {
             // continue
         } else {
-            // Ensure the current user and target user share a company
-            $shared = $currentUser->companies()->whereIn('companies.id', $user->companies()->pluck('companies.id'))->exists();
-            if (!$shared) {
-                return response()->json(['message' => 'Unauthorized. Cannot update a user outside your companies.'], 403);
+            // Super_admin peut modifier les utilisateurs sans entreprise OU dans ses entreprises
+            if ($currentUser->hasRole('super_admin')) {
+                // Vérifier si l'utilisateur cible n'a pas d'entreprise (non assigné)
+                $userHasNoCompany = $user->companies()->count() === 0;
+                
+                if (!$userHasNoCompany) {
+                    // Si l'utilisateur a une entreprise, vérifier qu'elle est partagée
+                    $shared = $currentUser->companies()->whereIn('companies.id', $user->companies()->pluck('companies.id'))->exists();
+                    if (!$shared) {
+                        return response()->json(['message' => 'Unauthorized. Cannot update a user outside your companies.'], 403);
+                    }
+                }
+                // Si l'utilisateur n'a pas d'entreprise, le super_admin peut le modifier
+            } else {
+                // Pour les admins, vérifier strictement le partage d'entreprise
+                $userHasNoCompany = $user->companies()->count() === 0;
+                
+                if ($userHasNoCompany) {
+                    // Les admins peuvent modifier les utilisateurs sans entreprise
+                    // (pour pouvoir les réassigner)
+                } else {
+                    // L'utilisateur a une entreprise, vérifier qu'elle est partagée
+                    $shared = $currentUser->companies()->whereIn('companies.id', $user->companies()->pluck('companies.id'))->exists();
+                    if (!$shared) {
+                        return response()->json(['message' => 'Unauthorized. Cannot update a user outside your companies.'], 403);
+                    }
+                }
             }
 
             // Prevent non-system_admins from updating other super_admins
@@ -253,7 +305,15 @@ class UserController extends Controller
             $data['password'] = Hash::make($data['password']);
         }
         
+        \Log::info('=== UPDATING USER ===');
+        \Log::info('User ID: ' . $user->id);
+        \Log::info('Data to update: ' . json_encode($data));
+        
         $user->update($data);
+        
+        \Log::info('User updated successfully');
+        \Log::info('User phone: ' . $user->phone);
+        \Log::info('User position: ' . $user->position);
 
         // Update role using Spatie Permission
         if ($newRole) {
@@ -316,7 +376,14 @@ class UserController extends Controller
             return response()->json(['message' => 'Cannot delete your own account.'], 403);
         }
 
+        \Log::info('=== DELETING USER ===');
+        \Log::info('User ID: ' . $user->id);
+        \Log::info('User Name: ' . $user->name);
+        
+        // Hard delete - permanently remove from database
         $user->delete();
+        
+        \Log::info('User permanently deleted from database');
 
         return response()->json([
             'message' => 'User deleted successfully'

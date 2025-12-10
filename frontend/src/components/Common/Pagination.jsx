@@ -1,6 +1,11 @@
 import React from 'react';
 
 const Pagination = ({ currentPage, totalPages, onPageChange }) => {
+  // Ne rien afficher si une seule page
+  if (totalPages <= 1) {
+    return null;
+  }
+
   const pages = [];
   const maxVisiblePages = 5;
   
@@ -33,13 +38,7 @@ const Pagination = ({ currentPage, totalPages, onPageChange }) => {
           Suivant
         </button>
       </div>
-      <div className="hidden sm:flex sm:flex-1 sm:items-center sm:justify-between">
-        <div>
-          <p className="text-sm text-gray-700">
-            Page <span className="font-medium">{currentPage}</span> sur{' '}
-            <span className="font-medium">{totalPages}</span>
-          </p>
-        </div>
+      <div className="hidden sm:flex sm:flex-1 sm:items-center sm:justify-center">
         <div>
           <nav className="isolate inline-flex -space-x-px rounded-md shadow-sm" aria-label="Pagination">
             <button

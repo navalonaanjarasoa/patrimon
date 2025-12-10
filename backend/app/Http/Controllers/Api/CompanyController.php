@@ -154,6 +154,14 @@ class CompanyController extends Controller
             }
         }
 
+        // Debug: log what we're receiving
+        \Log::info('Company Update Request', [
+            'company_id' => $company->id,
+            'request_all' => $request->all(),
+            'has_file' => $request->hasFile('logo'),
+            'content_type' => $request->header('Content-Type')
+        ]);
+
         $validator = Validator::make($request->all(), [
             'name' => 'sometimes|string|max:255|unique:companies,name,' . $company->id,
             'description' => 'nullable|string',
@@ -165,6 +173,9 @@ class CompanyController extends Controller
         ]);
 
         if ($validator->fails()) {
+            \Log::error('Company Update Validation Failed', [
+                'errors' => $validator->errors()->toArray()
+            ]);
             return response()->json(['errors' => $validator->errors()], 422);
         }
 
@@ -223,7 +234,14 @@ class CompanyController extends Controller
         // Détacher tous les utilisateurs
         $company->users()->detach();
 
+        \Log::info('=== DELETING COMPANY ===');
+        \Log::info('Company ID: ' . $company->id);
+        \Log::info('Company Name: ' . $company->name);
+        
+        // Hard delete - permanently remove from database
         $company->delete();
+        
+        \Log::info('Company permanently deleted from database');
 
         return response()->json([
             'message' => 'Company deleted successfully'

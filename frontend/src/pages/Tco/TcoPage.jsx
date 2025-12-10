@@ -1,35 +1,81 @@
 import { useState, useEffect } from 'react'
 import { Link } from 'react-router-dom'
-import { DollarSign, TrendingUp, Package, AlertCircle, Building2 } from 'lucide-react'
+import { DollarSign, TrendingUp, Package, AlertCircle, Building2, Filter } from 'lucide-react'
 import api from '../../services/api'
 import toast from 'react-hot-toast'
 import { useLanguage } from '../../contexts/LanguageContext'
+import { useAuth } from '../../contexts/AuthContext'
+import { usePermission } from '../../contexts/PermissionContext'
+import Select from '../../components/Common/Select'
 
 export default function TcoPage() {
   const [tcoData, setTcoData] = useState([])
   const [summary, setSummary] = useState(null)
   const [loading, setLoading] = useState(true)
   const { t, language } = useLanguage()
+  const { user } = useAuth()
+  const { hasRole } = usePermission()
+  
+  // Filter states
+  const [companies, setCompanies] = useState([])
+  const [selectedCompany, setSelectedCompany] = useState('')
+
+  useEffect(() => {
+    if (hasRole('super_admin') || hasRole('admin')) {
+      fetchFilters()
+    }
+    fetchData()
+  }, [])
 
   useEffect(() => {
     fetchData()
-  }, [])
+  }, [selectedCompany])
+
+  const fetchFilters = async () => {
+    try {
+      const companiesRes = await api.get('/companies')
+      
+      const normalizeData = (res) => {
+        if (Array.isArray(res.data)) return res.data
+        if (res.data?.data && Array.isArray(res.data.data)) return res.data.data
+        if (res.data?.companies) return res.data.companies
+        return []
+      }
+      
+      setCompanies(normalizeData(companiesRes))
+    } catch (error) {
+      console.error('Error fetching filters:', error)
+    }
+  }
 
   const fetchData = async () => {
     try {
       setLoading(true)
+      
+      // Build query params for filters
+      const params = {}
+      if (selectedCompany) params.company_id = selectedCompany
+      
       const [dataResponse, summaryResponse] = await Promise.all([
-        api.get('/tco'),
-        api.get('/tco/summary')
+        api.get('/tco', { params }),
+        api.get('/tco/summary', { params })
       ])
-      setTcoData(dataResponse.data)
-      setSummary(summaryResponse.data)
+      
+      console.log('TCO Data Response:', dataResponse.data)
+      console.log('TCO Summary Response:', summaryResponse.data)
+      
+      setTcoData(Array.isArray(dataResponse.data) ? dataResponse.data : [])
+      setSummary(summaryResponse.data || { summary: {}, by_category: [] })
     } catch (error) {
       console.error('Error fetching TCO data:', error)
-      toast.error(t('tco_loading_error'))
+      toast.error(t('tco_loading_error') || 'Erreur lors du chargement des données TCO')
     } finally {
       setLoading(false)
     }
+  }
+  
+  const handleResetFilters = () => {
+    setSelectedCompany('')
   }
 
   if (loading) {
@@ -40,20 +86,58 @@ export default function TcoPage() {
     )
   }
 
-  // Prepare data for tables
+  // Prepare data for tables - with safe parsing
   const costBreakdown = summary?.summary ? {
-    capex: parseFloat(summary.summary.total_capex || 0),
-    opex: parseFloat(summary.summary.total_opex || 0),
-    maintenance: parseFloat(summary.summary.total_maintenance || 0),
+    capex: parseFloat(summary.summary.total_capex || '0'),
+    opex: parseFloat(summary.summary.total_opex || '0'),
+    maintenance: parseFloat(summary.summary.total_maintenance || '0'),
   } : { capex: 0, opex: 0, maintenance: 0 }
   
   const totalCost = costBreakdown.capex + costBreakdown.opex + costBreakdown.maintenance
+  
+  // Safe number formatting helper
+  const formatNumber = (value) => {
+    const num = parseFloat(value || 0)
+    return isNaN(num) ? '0.00' : num.toLocaleString(language === 'en' ? 'en-US' : 'fr-FR', { 
+      minimumFractionDigits: 2, 
+      maximumFractionDigits: 2 
+    })
+  }
 
   return (
     <div className="space-y-6">
       <div className="flex justify-between items-center">
         <h1 className="text-2xl font-bold text-gray-900">{t('tco_title')}</h1>
       </div>
+
+      {/* Filters for Super Admin and Admin */}
+      {(hasRole('super_admin') || hasRole('admin')) && (
+        <div className="bg-white rounded-lg shadow-sm p-6">
+          <div className="flex items-center gap-2 mb-4">
+            <Filter className="w-5 h-5 text-gray-600" />
+            <h2 className="text-lg font-semibold text-gray-900">{t('filters') || 'Filtres'}</h2>
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <Select
+              label={t('company') || 'Entreprise'}
+              value={selectedCompany}
+              onChange={(e) => setSelectedCompany(e.target.value)}
+              options={[
+                { value: '', label: t('all_companies') || 'Toutes les entreprises' },
+                ...companies.map(company => ({ value: company.id, label: company.name }))
+              ]}
+            />
+            <div className="flex items-end">
+              <button
+                onClick={handleResetFilters}
+                className="w-full px-4 py-2 bg-gray-200 text-gray-700 rounded-lg hover:bg-gray-300 transition-colors"
+              >
+                {t('reset_filters') || 'Réinitialiser'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Summary Cards */}
       <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
@@ -74,7 +158,7 @@ export default function TcoPage() {
             <div>
               <p className="text-sm text-gray-600">{t('total_tco')}</p>
               <p className="text-2xl font-bold text-gray-900">
-                {parseFloat(summary?.summary?.total_tco || 0).toLocaleString(language === 'en' ? 'en-US' : 'fr-FR')} €
+                {formatNumber(summary?.summary?.total_tco)} €
               </p>
             </div>
             <DollarSign className="w-10 h-10 text-green-600" />
@@ -86,7 +170,7 @@ export default function TcoPage() {
             <div>
               <p className="text-sm text-gray-600">{t('average_tco')}</p>
               <p className="text-2xl font-bold text-gray-900">
-                {parseFloat(summary?.summary?.average_tco || 0).toLocaleString(language === 'en' ? 'en-US' : 'fr-FR')} €
+                {formatNumber(summary?.summary?.average_tco)} €
               </p>
             </div>
             <TrendingUp className="w-10 h-10 text-purple-600" />
@@ -98,7 +182,7 @@ export default function TcoPage() {
             <div>
               <p className="text-sm text-gray-600">{t('average_annual_tco')}</p>
               <p className="text-2xl font-bold text-gray-900">
-                {parseFloat(summary?.summary?.average_annual_tco || 0).toLocaleString(language === 'en' ? 'en-US' : 'fr-FR')} €
+                {formatNumber(summary?.summary?.average_annual_tco)} €
               </p>
             </div>
             <AlertCircle className="w-10 h-10 text-orange-600" />
@@ -154,10 +238,10 @@ export default function TcoPage() {
                         </span>
                       </td>
                       <td className="px-6 py-4 whitespace-nowrap text-right text-sm font-semibold text-gray-900">
-                        {parseFloat(category.total_tco).toLocaleString(language === 'en' ? 'en-US' : 'fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €
+                        {formatNumber(category.total_tco)} €
                       </td>
                       <td className="px-6 py-4 whitespace-nowrap text-right text-sm text-gray-900">
-                        {parseFloat(category.average_tco).toLocaleString(language === 'en' ? 'en-US' : 'fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €
+                        {formatNumber(category.average_tco)} €
                       </td>
                     </tr>
                   ))}
@@ -171,10 +255,10 @@ export default function TcoPage() {
                       </span>
                     </td>
                     <td className="px-6 py-4 whitespace-nowrap text-right text-sm text-gray-900">
-                      {parseFloat(summary?.summary?.total_tco || 0).toLocaleString(language === 'en' ? 'en-US' : 'fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €
+                      {formatNumber(summary?.summary?.total_tco)} €
                     </td>
                     <td className="px-6 py-4 whitespace-nowrap text-right text-sm text-gray-900">
-                      {parseFloat(summary?.summary?.average_tco || 0).toLocaleString(language === 'en' ? 'en-US' : 'fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €
+                      {formatNumber(summary?.summary?.average_tco)} €
                     </td>
                   </tr>
                 </tbody>
@@ -219,7 +303,7 @@ export default function TcoPage() {
                     </div>
                   </td>
                   <td className="px-6 py-4 whitespace-nowrap text-right text-sm font-semibold text-gray-900">
-                    {costBreakdown.capex.toLocaleString(language === 'en' ? 'en-US' : 'fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €
+                    {formatNumber(costBreakdown.capex)} €
                   </td>
                   <td className="px-6 py-4 whitespace-nowrap text-right text-sm text-gray-900">
                     <span className="px-2 py-1 rounded-md bg-red-100 text-red-800 font-medium">
@@ -235,7 +319,7 @@ export default function TcoPage() {
                     </div>
                   </td>
                   <td className="px-6 py-4 whitespace-nowrap text-right text-sm font-semibold text-gray-900">
-                    {costBreakdown.opex.toLocaleString(language === 'en' ? 'en-US' : 'fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €
+                    {formatNumber(costBreakdown.opex)} €
                   </td>
                   <td className="px-6 py-4 whitespace-nowrap text-right text-sm text-gray-900">
                     <span className="px-2 py-1 rounded-md bg-blue-100 text-blue-800 font-medium">
@@ -251,7 +335,7 @@ export default function TcoPage() {
                     </div>
                   </td>
                   <td className="px-6 py-4 whitespace-nowrap text-right text-sm font-semibold text-gray-900">
-                    {costBreakdown.maintenance.toLocaleString(language === 'en' ? 'en-US' : 'fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €
+                    {formatNumber(costBreakdown.maintenance)} €
                   </td>
                   <td className="px-6 py-4 whitespace-nowrap text-right text-sm text-gray-900">
                     <span className="px-2 py-1 rounded-md bg-teal-100 text-teal-800 font-medium">
@@ -264,7 +348,7 @@ export default function TcoPage() {
                     {t('total_row')}
                   </td>
                   <td className="px-6 py-4 whitespace-nowrap text-right text-sm text-gray-900">
-                    {totalCost.toLocaleString(language === 'en' ? 'en-US' : 'fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €
+                    {formatNumber(totalCost)} €
                   </td>
                   <td className="px-6 py-4 whitespace-nowrap text-right text-sm text-gray-900">
                     <span className="px-2 py-1 rounded-md bg-gray-200 text-gray-800 font-medium">
@@ -275,81 +359,6 @@ export default function TcoPage() {
               </tbody>
             </table>
           </div>
-        </div>
-      </div>
-
-      {/* Top 10 Assets Table */}
-      <div className="bg-white rounded-lg shadow overflow-hidden">
-        <div className="px-6 py-4 border-b border-gray-200 bg-gray-50">
-          <h2 className="text-lg font-semibold text-gray-900 flex items-center">
-            <TrendingUp className="w-5 h-5 mr-2 text-orange-600" />
-            {t('top_10_assets_tco')}
-          </h2>
-        </div>
-        <div className="overflow-x-auto">
-          {tcoData.length > 0 ? (
-            <table className="min-w-full divide-y divide-gray-200">
-              <thead className="bg-gray-50">
-                <tr>
-                  <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                    {t('rank_column')}
-                  </th>
-                  <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                    {t('asset_name_column')}
-                  </th>
-                  <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                    {t('category_column')}
-                  </th>
-                  <th className="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">
-                    {t('total_tco_column')}
-                  </th>
-                  <th className="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">
-                    {t('annual_tco_column')}
-                  </th>
-                  <th className="px-6 py-3 text-center text-xs font-medium text-gray-500 uppercase tracking-wider">
-                    {t('duration_years')}
-                  </th>
-                </tr>
-              </thead>
-              <tbody className="bg-white divide-y divide-gray-200">
-                {tcoData.slice(0, 10).map((item, index) => (
-                  <tr key={item.id} className="hover:bg-gray-50">
-                    <td className="px-6 py-4 whitespace-nowrap">
-                      <div className="flex items-center justify-center w-8 h-8 rounded-full bg-blue-100 text-blue-800 font-bold text-sm">
-                        {index + 1}
-                      </div>
-                    </td>
-                    <td className="px-6 py-4 whitespace-nowrap">
-                      <Link 
-                        to={`/assets/${item.asset?.id}`} 
-                        className="text-blue-600 hover:text-blue-900 font-medium"
-                      >
-                        {item.asset?.name || 'N/A'}
-                      </Link>
-                    </td>
-                    <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
-                      {item.asset?.category?.name || 'N/A'}
-                    </td>
-                    <td className="px-6 py-4 whitespace-nowrap text-right text-sm font-semibold text-gray-900">
-                      {parseFloat(item.tco_total).toLocaleString(language === 'en' ? 'en-US' : 'fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €
-                    </td>
-                    <td className="px-6 py-4 whitespace-nowrap text-right text-sm text-gray-900">
-                      {parseFloat(item.tco_annual).toLocaleString(language === 'en' ? 'en-US' : 'fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €
-                    </td>
-                    <td className="px-6 py-4 whitespace-nowrap text-center">
-                      <span className="px-3 py-1 inline-flex text-xs leading-5 font-semibold rounded-full bg-gray-100 text-gray-800">
-                        {item.duree_vie_prevue_annees || 'N/A'}
-                      </span>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          ) : (
-            <div className="text-center py-12 text-gray-500">
-              {t('no_assets_with_tco')}
-            </div>
-          )}
         </div>
       </div>
 
@@ -401,19 +410,19 @@ export default function TcoPage() {
                         {item.asset?.category?.name || 'N/A'}
                       </td>
                       <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900 text-right">
-                        {capex.toLocaleString(language === 'en' ? 'en-US' : 'fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €
+                        {formatNumber(capex)} €
                       </td>
                       <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900 text-right">
-                        {opex.toLocaleString(language === 'en' ? 'en-US' : 'fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €
+                        {formatNumber(opex)} €
                       </td>
                       <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900 text-right">
-                        {maintenance.toLocaleString(language === 'en' ? 'en-US' : 'fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €
+                        {formatNumber(maintenance)} €
                       </td>
                       <td className="px-6 py-4 whitespace-nowrap text-sm font-semibold text-gray-900 text-right">
-                        {parseFloat(item.tco_total).toLocaleString(language === 'en' ? 'en-US' : 'fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €
+                        {formatNumber(item.tco_total)} €
                       </td>
                       <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900 text-right">
-                        {parseFloat(item.tco_annual).toLocaleString(language === 'en' ? 'en-US' : 'fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €
+                        {formatNumber(item.tco_annual)} €
                       </td>
                       <td className="px-6 py-4 whitespace-nowrap text-right text-sm">
                         <Link
@@ -440,3 +449,4 @@ export default function TcoPage() {
     </div>
   )
 }
+

@@ -96,6 +96,15 @@ class MaintenanceController extends Controller
                 ], 403);
             }
         }
+
+        // Check if asset is already in maintenance
+        $asset = \App\Models\Asset::find($data['asset_id']);
+        if ($asset && $asset->status === 'maintenance') {
+            return response()->json([
+                'message' => 'Cet actif est déjà en maintenance. Vous devez d\'abord effectuer (compléter) la maintenance en cours avant d\'en programmer une nouvelle.',
+                'errors' => ['asset_id' => ['Cet actif est déjà en maintenance.']]
+            ], 422);
+        }
         
         // Map frontend fields to backend fields
         $schedule = MaintenanceSchedule::create([
@@ -116,6 +125,13 @@ class MaintenanceController extends Controller
             'is_active' => true,
             'status' => 'active',
         ]);
+
+        // Update asset status to 'maintenance' when maintenance is scheduled
+        $asset = \App\Models\Asset::find($data['asset_id']);
+        if ($asset && $asset->status !== 'maintenance') {
+            $asset->status = 'maintenance';
+            $asset->save();
+        }
 
         return response()->json([
             'message' => 'Maintenance schedule created successfully',
@@ -154,7 +170,26 @@ class MaintenanceController extends Controller
             return response()->json(['errors' => $validator->errors()], 422);
         }
 
+        $oldStatus = $schedule->status;
         $schedule->update($validator->validated());
+
+        // If maintenance is marked as completed or cancelled, check if we should restore asset status
+        if (in_array($schedule->status, ['completed', 'cancelled']) && $oldStatus !== $schedule->status) {
+            $hasOtherActiveMaintenance = MaintenanceSchedule::where('asset_id', $schedule->asset_id)
+                ->where('id', '!=', $schedule->id)
+                ->where('status', 'active')
+                ->where('is_active', true)
+                ->exists();
+            
+            // If no other active maintenance, restore asset status to 'available'
+            if (!$hasOtherActiveMaintenance) {
+                $asset = \App\Models\Asset::find($schedule->asset_id);
+                if ($asset && $asset->status === 'maintenance') {
+                    $asset->status = 'available';
+                    $asset->save();
+                }
+            }
+        }
 
         return response()->json([
             'message' => 'Maintenance schedule updated successfully',
@@ -178,7 +213,22 @@ class MaintenanceController extends Controller
             }
         }
         
+        $assetId = $schedule->asset_id;
         $schedule->delete();
+        
+        // Check if asset has other active maintenance schedules
+        $hasOtherMaintenance = MaintenanceSchedule::where('asset_id', $assetId)
+            ->where('is_active', true)
+            ->exists();
+        
+        // If no other active maintenance, restore asset status to 'available'
+        if (!$hasOtherMaintenance) {
+            $asset = \App\Models\Asset::find($assetId);
+            if ($asset && $asset->status === 'maintenance') {
+                $asset->status = 'available';
+                $asset->save();
+            }
+        }
         
         return response()->json([
             'message' => 'Maintenance schedule deleted successfully'
@@ -300,12 +350,31 @@ class MaintenanceController extends Controller
             unset($data['type']);
         }
         
+        // Map maintenance_date to performed_date for history
+        if (isset($data['maintenance_date'])) {
+            $data['performed_date'] = $data['maintenance_date'];
+            // Keep maintenance_date for backward compatibility
+        }
+        
+        // Map cost to actual_cost for history
+        if (isset($data['cost'])) {
+            $data['actual_cost'] = $data['cost'];
+            // Keep cost for backward compatibility
+        }
+        
         // Use title for description if description is not provided
         if (empty($data['description']) && !empty($data['title'])) {
             $data['description'] = $data['title'];
         }
 
         $history = MaintenanceHistory::create($data);
+
+        // Update asset status to 'available' when maintenance is completed
+        $asset = \App\Models\Asset::find($data['asset_id']);
+        if ($asset && $asset->status === 'maintenance') {
+            $asset->status = 'available';
+            $asset->save();
+        }
 
         // Update schedule if provided
         if ($request->schedule_id) {
@@ -315,9 +384,118 @@ class MaintenanceController extends Controller
             }
         }
 
+        // Recalculer le TCO de l'actif après ajout de la maintenance
+        \App\Http\Controllers\Api\TcoController::recalculateTcoForAsset($data['asset_id']);
+
         return response()->json([
             'message' => 'Maintenance history created successfully',
             'history' => $history->load('asset'),
         ], 201);
     }
+
+    public function updateHistory(Request $request, $id): JsonResponse
+    {
+        $history = MaintenanceHistory::find($id);
+        
+        if (!$history) {
+            return response()->json([
+                'message' => 'Maintenance history not found'
+            ], 404);
+        }
+        
+        // Check if user has access to this history's asset company
+        $user = $request->user();
+        $isSystemAdmin = $user->hasRole('system_admin');
+        
+        if (!$isSystemAdmin) {
+            $asset = \App\Models\Asset::find($history->asset_id);
+            $companyIds = $user->companies()->pluck('id')->toArray();
+            
+            if (!in_array($asset->company_id, $companyIds)) {
+                return response()->json([
+                    'message' => 'Vous n\'avez pas accès à cette entreprise'
+                ], 403);
+            }
+        }
+        
+        $validator = Validator::make($request->all(), [
+            'type' => 'sometimes|in:preventive,corrective,inspection',
+            'title' => 'sometimes|string|max:255',
+            'maintenance_date' => 'sometimes|date',
+            'description' => 'nullable|string',
+            'performed_by' => 'nullable|string',
+            'cost' => 'sometimes|numeric|min:0',
+            'downtime_hours' => 'nullable|numeric|min:0',
+            'notes' => 'nullable|string',
+        ]);
+
+        if ($validator->fails()) {
+            return response()->json(['errors' => $validator->errors()], 422);
+        }
+
+        $data = $validator->validated();
+        
+        // Map frontend field names to database field names
+        if (isset($data['type'])) {
+            $data['maintenance_type'] = $data['type'];
+            unset($data['type']);
+        }
+        
+        // Map maintenance_date to performed_date for history
+        if (isset($data['maintenance_date'])) {
+            $data['performed_date'] = $data['maintenance_date'];
+        }
+        
+        // Map cost to actual_cost for history
+        if (isset($data['cost'])) {
+            $data['actual_cost'] = $data['cost'];
+        }
+
+        $history->update($data);
+
+        // Recalculer le TCO après mise à jour de la maintenance
+        \App\Http\Controllers\Api\TcoController::recalculateTcoForAsset($history->asset_id);
+
+        return response()->json([
+            'message' => 'Maintenance history updated successfully',
+            'history' => $history->load('asset'),
+        ]);
+    }
+
+    public function destroyHistory($id): JsonResponse
+    {
+        $history = MaintenanceHistory::find($id);
+        
+        if (!$history) {
+            return response()->json([
+                'message' => 'Maintenance history not found'
+            ], 404);
+        }
+        
+        // Check if user has access to this history's asset company
+        $user = request()->user();
+        $isSystemAdmin = $user->hasRole('system_admin');
+        
+        if (!$isSystemAdmin) {
+            $asset = \App\Models\Asset::find($history->asset_id);
+            $companyIds = $user->companies()->pluck('id')->toArray();
+            
+            if (!in_array($asset->company_id, $companyIds)) {
+                return response()->json([
+                    'message' => 'Vous n\'avez pas accès à cette entreprise'
+                ], 403);
+            }
+        }
+        
+        $assetId = $history->asset_id;
+        $history->delete();
+
+        // Recalculer le TCO après suppression de la maintenance
+        \App\Http\Controllers\Api\TcoController::recalculateTcoForAsset($assetId);
+
+        return response()->json([
+            'message' => 'Maintenance history deleted successfully'
+        ]);
+    }
 }
+

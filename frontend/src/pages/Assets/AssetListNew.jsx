@@ -4,7 +4,7 @@ import { assetService, companyService, categoryService } from '../../services'
 import { usePermission } from '../../contexts/PermissionContext'
 import { useLanguage } from '../../contexts/LanguageContext'
 import Button from '../../components/Common/Button'
-import { Package, MapPin, Building2, User, Eye, Edit } from 'lucide-react'
+import { Package, MapPin, Building2, User, Edit } from 'lucide-react'
 import { toast } from 'react-hot-toast'
 
 export default function AssetListNew() {
@@ -130,37 +130,49 @@ export default function AssetListNew() {
   };
 
   return (
-    <div className="min-h-screen bg-gray-50 p-4 md:p-6 lg:p-8">
-      <div className="w-full">
-        {/* Header */}
-        <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-6">
-          <h1 className="text-2xl md:text-3xl font-bold text-gray-800">{t('assets')}</h1>
-          <div className="flex flex-col sm:flex-row gap-2 w-full sm:w-auto">
-            <Button onClick={() => navigate('/assets/create')} className="w-full sm:w-auto">
-              {t('new_asset')}
-            </Button>
-            <Button variant="outline" onClick={fetchAssets} className="w-full sm:w-auto">
-              {t('refresh')}
-            </Button>
+    <div className="min-h-screen bg-gradient-to-br from-gray-50 to-gray-100 p-6">
+      <div className="max-w-7xl mx-auto">
+        {/* Header moderne */}
+        <div className="mb-8">
+          <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
+            <div>
+              <h1 className="text-3xl font-bold text-gray-900 mb-1">{t('assets')}</h1>
+              <p className="text-sm text-gray-500">
+                {assets.length} {assets.length > 1 ? 'actifs' : 'actif'} {isLoading && '· Chargement...'}
+              </p>
+            </div>
+            <div className="flex gap-3">
+              <button
+                onClick={fetchAssets}
+                className="px-4 py-2.5 text-sm font-medium text-gray-700 bg-white border border-gray-300 rounded-lg hover:bg-gray-50 hover:border-gray-400 transition-all duration-200 shadow-sm"
+              >
+                {t('refresh')}
+              </button>
+              <button
+                onClick={() => navigate('/assets/create')}
+                className="px-5 py-2.5 text-sm font-medium text-white bg-gradient-to-r from-purple-600 to-purple-700 rounded-lg hover:from-purple-700 hover:to-purple-800 transition-all duration-200 shadow-md hover:shadow-lg"
+              >
+                + {t('new_asset')}
+              </button>
+            </div>
           </div>
         </div>
 
-        {/* Filtres */}
-        <div className="bg-white rounded-lg shadow-sm p-4 mb-6">
+        {/* Filtres modernes en cartes */}
+        <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-6 mb-6">
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-            {/* Filtre Entreprise (super_admin/admin uniquement) */}
+            {/* Filtre Entreprise */}
             {(hasRole('super_admin') || hasRole('admin')) && companies.length > 0 && (
               <div>
-                <label htmlFor="company-filter" className="block text-sm font-medium text-gray-700 mb-2">
+                <label className="block text-xs font-semibold text-gray-600 uppercase tracking-wide mb-2">
                   {t('company')}
                 </label>
                 <select
-                  id="company-filter"
                   value={selectedCompany}
                   onChange={(e) => setSelectedCompany(e.target.value)}
-                  className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500"
+                  className="w-full px-4 py-2.5 text-sm border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-purple-500 focus:border-transparent bg-gray-50 hover:bg-white transition-colors"
                 >
-                  <option value="">{t('all_feminine')}</option>
+                  <option value="">Toutes</option>
                   {companies.map((company) => (
                     <option key={company.id} value={company.id}>
                       {company.name}
@@ -172,35 +184,33 @@ export default function AssetListNew() {
 
             {/* Filtre Statut */}
             <div>
-              <label htmlFor="status-filter" className="block text-sm font-medium text-gray-700 mb-2">
+              <label className="block text-xs font-semibold text-gray-600 uppercase tracking-wide mb-2">
                 {t('status')}
               </label>
-                <select
-                id="status-filter"
+              <select
                 value={selectedStatus}
                 onChange={(e) => setSelectedStatus(e.target.value)}
-                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500"
+                className="w-full px-4 py-2.5 text-sm border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-purple-500 focus:border-transparent bg-gray-50 hover:bg-white transition-colors"
               >
-                <option value="">{t('all_masculine')}</option>
-                <option value="available">{t('available')}</option>
-                <option value="in_use">{t('in_use')}</option>
-                <option value="maintenance">{t('in_maintenance')}</option>
-                <option value="retired">{t('retired')}</option>
+                <option value="">Tous</option>
+                <option value="available">Disponible</option>
+                <option value="in_use">En utilisation</option>
+                <option value="maintenance">En maintenance</option>
+                <option value="retired">Retiré</option>
               </select>
             </div>
 
             {/* Filtre Catégorie */}
             <div>
-              <label htmlFor="category-filter" className="block text-sm font-medium text-gray-700 mb-2">
+              <label className="block text-xs font-semibold text-gray-600 uppercase tracking-wide mb-2">
                 {t('column_category')}
               </label>
-                <select
-                id="category-filter"
+              <select
                 value={selectedCategory}
                 onChange={(e) => setSelectedCategory(e.target.value)}
-                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500"
+                className="w-full px-4 py-2.5 text-sm border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-purple-500 focus:border-transparent bg-gray-50 hover:bg-white transition-colors"
               >
-                <option value="">{t('all_feminine')}</option>
+                <option value="">Toutes</option>
                 {categories.map((category) => (
                   <option key={category.id} value={category.id}>
                     {category.name}
@@ -211,193 +221,166 @@ export default function AssetListNew() {
 
             {/* Recherche */}
             <div>
-              <label htmlFor="search" className="block text-sm font-medium text-gray-700 mb-2">
+              <label className="block text-xs font-semibold text-gray-600 uppercase tracking-wide mb-2">
                 {t('search')}
               </label>
               <input
                 type="text"
-                id="search"
-                placeholder={t('search_placeholder_assets')}
+                placeholder="Nom ou numéro de série..."
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
-                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500"
+                className="w-full px-4 py-2.5 text-sm border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-purple-500 focus:border-transparent bg-gray-50 hover:bg-white transition-colors"
               />
             </div>
           </div>
 
-          {/* Bouton Réinitialiser */}
+          {/* Bouton Reset */}
           {(selectedCompany || selectedStatus || selectedCategory || searchTerm) && (
             <div className="mt-4 flex justify-end">
-              <Button variant="outline" onClick={handleResetFilters} className="text-sm">
-                {t('reset_filters')}
-              </Button>
+              <button
+                onClick={handleResetFilters}
+                className="px-4 py-2 text-xs font-medium text-gray-600 hover:text-gray-800 bg-gray-100 hover:bg-gray-200 rounded-lg transition-colors"
+              >
+                Réinitialiser les filtres
+              </button>
             </div>
           )}
         </div>
 
-        {/* Tableau des actifs */}
-        <div className="bg-white rounded-lg shadow-md overflow-hidden">
-          <div className="overflow-x-auto">
-            <table className="min-w-full divide-y divide-gray-200">
-              <thead className="bg-gray-50">
-                <tr>
-                  <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                    {t('column_asset')}
-                  </th>
-                  <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                    {t('column_serial_number')}
-                  </th>
-                  <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                    {t('column_category')}
-                  </th>
-                  <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                    {t('column_location')}
-                  </th>
-                  <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                    {t('column_company')}
-                  </th>
-                  <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                    {t('column_responsible')}
-                  </th>
-                  <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                    {t('column_status')}
-                  </th>
-                  <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                    {t('column_purchase_price')}
-                  </th>
-                  <th className="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">
-                    {t('column_actions')}
-                  </th>
-                </tr>
-              </thead>
-            <tbody className="bg-white divide-y divide-gray-200">
-              {isLoading ? (
-                <tr>
-                  <td colSpan="9" className="px-6 py-4 text-center text-gray-500">
-                    <div className="flex justify-center items-center">
-                      <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary-600"></div>
-                      <span className="ml-2">{t('loading')}</span>
-                    </div>
-                  </td>
-                </tr>
-              ) : assets.length === 0 ? (
-                <tr>
-                  <td colSpan="9" className="px-6 py-4 text-center text-gray-500">
-                    {t('no_assets_found')}
-                  </td>
-                </tr>
-              ) : (
-                assets.map((asset) => (
-                  <tr 
-                    key={asset.id} 
-                    className="hover:bg-gray-50 transition-colors"
-                  >
-                    <td className="px-6 py-4 whitespace-nowrap">
-                      <div className="flex items-center">
-                        <div className="flex-shrink-0 h-10 w-10">
-                          <div className="h-10 w-10 rounded-full bg-primary-100 flex items-center justify-center">
-                            <Package className="h-5 w-5 text-primary-600" />
-                          </div>
-                        </div>
-                        <div className="ml-4">
-                          <div className="text-base font-semibold text-gray-900">
-                            {asset.name}
-                          </div>
-                          {asset.asset_tag && (
-                            <div className="text-sm text-gray-500 mt-0.5">
-                              Tag: {asset.asset_tag}
-                            </div>
-                          )}
-                        </div>
-                      </div>
-                    </td>
-                    <td className="px-6 py-4 whitespace-nowrap">
-                      <div className="text-base text-gray-700">{asset.serial_number || <span className="text-gray-400 italic">{t('not_provided')}</span>}</div>
-                    </td>
-                    <td className="px-6 py-4 whitespace-nowrap">
-                      <div className="flex items-center text-base text-gray-700">
-                        <Package className="h-4 w-4 text-gray-400 mr-2" />
-                        {asset.category?.name || <span className="text-gray-400 italic">{t('not_assigned')}</span>}
-                      </div>
-                    </td>
-                    <td className="px-6 py-4 whitespace-nowrap">
-                      <div className="text-base text-gray-900">
-                        <div className="flex items-center">
-                          <MapPin className="h-4 w-4 text-gray-400 mr-2 flex-shrink-0" />
-                          <div>
-                            {asset.location ? (
-                              <>
-                                <div className="font-medium">{asset.location.name}</div>
-                                {(asset.location.city || asset.location.country) && (
-                                  <div className="text-sm text-gray-500">
-                                    {asset.location.city && <span>{asset.location.city}</span>}
-                                    {asset.location.city && asset.location.country && <span>, </span>}
-                                    {asset.location.country && <span>{asset.location.country}</span>}
-                                  </div>
-                                )}
-                              </>
-                            ) : (
-                              <span className="text-gray-400 italic">{t('not_assigned')}</span>
-                            )}
-                          </div>
-                        </div>
-                      </div>
-                    </td>
-                    <td className="px-6 py-4 whitespace-nowrap">
-                      <div className="flex items-center text-base text-gray-700">
-                        <Building2 className="h-4 w-4 text-gray-400 mr-2" />
-                        {asset.company?.name || <span className="text-gray-400 italic">{t('not_assigned')}</span>}
-                      </div>
-                    </td>
-                    <td className="px-6 py-4 whitespace-nowrap">
-                      <div className="flex items-center text-base text-gray-700">
-                        <User className="h-4 w-4 text-gray-400 mr-2" />
-                        {asset.assigned_user?.name || asset.assignedUser?.name || <span className="text-gray-400 italic">{t('not_assigned')}</span>}
-                      </div>
-                    </td>
-                    <td className="px-6 py-4 whitespace-nowrap">
-                      <span className={`px-2 inline-flex text-sm leading-5 font-semibold rounded-full ${getStatusBadgeColor(asset.status)}`}>
-                        {getStatusLabel(asset.status)}
-                      </span>
-                    </td>
-                    <td className="px-6 py-4 whitespace-nowrap">
-                      <div className="text-base font-medium text-gray-900">
-                        {asset.purchase_price ? `${parseFloat(asset.purchase_price).toFixed(2)} €` : <span className="text-gray-400 italic">{t('not_provided')}</span>}
-                      </div>
-                    </td>
-                    <td className="px-6 py-4 whitespace-nowrap text-right">
-                      <div className="flex justify-end gap-2">
-                        <button
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            navigate(`/assets/${asset.id}`);
-                          }}
-                          className="inline-flex items-center px-3 py-1.5 text-sm font-medium text-primary-600 hover:text-primary-700 hover:bg-primary-50 rounded-md transition-colors"
-                          title={t('view_details')}
-                        >
-                          <Eye className="h-4 w-4 mr-1" />
-                          {t('view')}
-                        </button>
-                        <button
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            navigate(`/assets/${asset.id}/edit`);
-                          }}
-                          className="inline-flex items-center px-3 py-1.5 text-sm font-medium text-green-600 hover:text-green-900 hover:bg-green-50 rounded-md transition-colors"
-                          title={t('edit_asset')}
-                        >
-                          <Edit className="h-4 w-4 mr-1" />
-                          {t('edit')}
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                ))
-              )}
-            </tbody>
-          </table>
+        {/* Liste des actifs en cartes */}
+        {isLoading ? (
+          <div className="flex justify-center items-center py-20">
+            <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-purple-600"></div>
           </div>
-        </div>
+        ) : assets.length === 0 ? (
+          <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-12 text-center">
+            <Package className="h-16 w-16 text-gray-300 mx-auto mb-4" />
+            <h3 className="text-lg font-medium text-gray-900 mb-2">Aucun actif trouvé</h3>
+            <p className="text-sm text-gray-500 mb-6">Commencez par créer votre premier actif</p>
+            <button
+              onClick={() => navigate('/assets/create')}
+              className="px-5 py-2.5 text-sm font-medium text-white bg-purple-600 rounded-lg hover:bg-purple-700 transition-colors"
+            >
+              + Nouvel actif
+            </button>
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+            {assets.map((asset) => (
+              <div
+                key={asset.id}
+                onClick={() => navigate(`/assets/${asset.id}`)}
+                className="bg-white rounded-xl shadow-sm border border-gray-200 hover:shadow-md hover:border-gray-300 transition-all duration-200 cursor-pointer overflow-hidden group"
+              >
+                <div className="p-4">
+                  {/* En-tête de la carte - Plus compact */}
+                  <div className="flex items-start justify-between mb-3">
+                    <div className="flex items-center flex-1 min-w-0">
+                      <div className="flex-shrink-0 h-10 w-10 rounded-lg bg-gradient-to-br from-purple-100 to-purple-200 flex items-center justify-center">
+                        <Package className="h-4 w-4 text-purple-600" />
+                      </div>
+                      <div className="ml-2.5 flex-1 min-w-0">
+                        <h3 className="text-sm font-semibold text-gray-900 group-hover:text-purple-600 transition-colors truncate">
+                          {asset.name}
+                        </h3>
+                        <p className="text-xs text-gray-500 truncate">
+                          {asset.serial_number || asset.asset_tag || 'N/A'}
+                        </p>
+                      </div>
+                    </div>
+                    <span className={`ml-2 px-2 py-0.5 text-xs font-medium rounded-full whitespace-nowrap ${getStatusBadgeColor(asset.status)}`}>
+                      {getStatusLabel(asset.status)}
+                    </span>
+                  </div>
+
+                  {/* Informations en colonnes - Plus compact */}
+                  <div className="space-y-2 mb-3">
+                    {/* Ligne 1: Catégorie et Emplacement */}
+                    <div className="grid grid-cols-2 gap-2">
+                      {/* Catégorie */}
+                      <div className="flex items-center min-w-0">
+                        <div className="flex-shrink-0 h-6 w-6 rounded-md bg-gray-50 flex items-center justify-center mr-1.5">
+                          <Package className="h-3 w-3 text-gray-500" />
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <p className="text-xs text-gray-500 leading-tight">Catégorie</p>
+                          <p className="text-xs font-medium text-gray-900 truncate">{asset.category?.name || 'N/A'}</p>
+                        </div>
+                      </div>
+
+                      {/* Emplacement */}
+                      <div className="flex items-center min-w-0">
+                        <div className="flex-shrink-0 h-6 w-6 rounded-md bg-gray-50 flex items-center justify-center mr-1.5">
+                          <MapPin className="h-3 w-3 text-gray-500" />
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <p className="text-xs text-gray-500 leading-tight">Emplacement</p>
+                          <p className="text-xs font-medium text-gray-900 truncate">{asset.location?.name || 'N/A'}</p>
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Ligne 2: Entreprise et Responsable */}
+                    <div className="grid grid-cols-2 gap-2">
+                      {/* Entreprise */}
+                      <div className="flex items-center min-w-0">
+                        <div className="flex-shrink-0 h-6 w-6 rounded-md bg-gray-50 flex items-center justify-center mr-1.5">
+                          <Building2 className="h-3 w-3 text-gray-500" />
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <p className="text-xs text-gray-500 leading-tight">Entreprise</p>
+                          <p className="text-xs font-medium text-gray-900 truncate">{asset.company?.name || 'N/A'}</p>
+                        </div>
+                      </div>
+
+                      {/* Responsable */}
+                      <div className="flex items-center min-w-0">
+                        <div className="flex-shrink-0 h-6 w-6 rounded-md bg-gray-50 flex items-center justify-center mr-1.5">
+                          <User className="h-3 w-3 text-gray-500" />
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <p className="text-xs text-gray-500 leading-tight">Responsable</p>
+                          <p className="text-xs font-medium text-gray-900 truncate">
+                            {asset.assigned_user?.name || asset.assignedUser?.name || 'Non défini'}
+                          </p>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Footer avec prix et action - Plus compact */}
+                  <div className="flex items-center justify-between pt-2.5 border-t border-gray-100">
+                    <div>
+                      <p className="text-xs text-gray-500">Prix d'achat</p>
+                      <p className="text-sm font-bold text-gray-900">
+                        {asset.purchase_price ? `${parseFloat(asset.purchase_price).toFixed(2)} €` : 'N/A'}
+                      </p>
+                    </div>
+                    <button
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        if (asset.status === 'maintenance') {
+                          toast.error('Impossible de modifier un actif en maintenance');
+                          return;
+                        }
+                        navigate(`/assets/${asset.id}/edit`);
+                      }}
+                      disabled={asset.status === 'maintenance'}
+                      className={`px-2.5 py-1.5 text-xs font-medium rounded-lg transition-all duration-200 flex items-center gap-1 ${
+                        asset.status === 'maintenance'
+                          ? 'text-gray-400 bg-gray-100 cursor-not-allowed'
+                          : 'text-white bg-purple-600 hover:bg-purple-700'
+                      }`}
+                    >
+                      <Edit className="h-3 w-3" />
+                      Modifier
+                    </button>
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
       </div>
     </div>
   )

@@ -12,13 +12,21 @@ class LocationController extends Controller
 {
     public function index(Request $request): JsonResponse
     {
-        $company = $request->user()->companies()->first();
+        $user = $request->user();
         
-        $locations = Location::query()
-            ->when($company, function($query) use ($company) {
-                return $query->where('company_id', $company->id);
-            })
-            ->get();
+        // Super admin voit toutes les locations
+        if ($user->hasRole('super_admin')) {
+            $locations = Location::all();
+        } else {
+            // Admin et autres voient seulement les locations de leur entreprise
+            $company = $user->companies()->first();
+            
+            $locations = Location::query()
+                ->when($company, function($query) use ($company) {
+                    return $query->where('company_id', $company->id);
+                })
+                ->get();
+        }
 
         return response()->json($locations);
     }
@@ -89,7 +97,14 @@ class LocationController extends Controller
 
     public function destroy(Location $location): JsonResponse
     {
+        \Log::info('=== DELETING LOCATION ===');
+        \Log::info('Location ID: ' . $location->id);
+        \Log::info('Location Name: ' . $location->name);
+        
+        // Hard delete - permanently remove from database
         $location->delete();
+        
+        \Log::info('Location permanently deleted from database');
 
         return response()->json([
             'message' => 'Location deleted successfully'

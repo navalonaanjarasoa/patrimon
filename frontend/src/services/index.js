@@ -116,6 +116,11 @@ export const maintenanceService = {
     return response.data
   },
 
+  deleteHistory: async (id) => {
+    const response = await api.delete(`/maintenance/history/${id}`)
+    return response.data
+  },
+
   getDueSchedules: async () => {
     const response = await api.get('/maintenance/schedules/due')
     return response.data

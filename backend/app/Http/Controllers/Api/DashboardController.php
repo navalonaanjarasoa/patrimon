@@ -88,14 +88,14 @@ class DashboardController extends Controller
             return $asset->calculateCurrentValue();
         });
 
-        // Count due maintenance schedules
+        // Count due maintenance schedules (due within 2 days)
         $dueMaintenance = MaintenanceSchedule::whereHas('asset', function($query) use ($companyIds) {
             if ($companyIds !== null) {
                 $query->whereIn('company_id', $companyIds);
             }
         })
-        ->where('status', 'pending')
-        ->where('next_due_date', '<=', now())
+        ->whereIn('status', ['pending', 'active'])
+        ->where('next_due_date', '<=', now()->addDays(2))
         ->count();
 
         // Assets by category
@@ -157,7 +157,7 @@ class DashboardController extends Controller
             ];
         });
 
-        // Maintenance trends (last 6 months)
+        // Maintenance trends (from first to last maintenance)
         $trendQuery = DB::table('maintenance_history')
             ->join('assets', 'maintenance_history.asset_id', '=', 'assets.id');
         
@@ -165,16 +165,26 @@ class DashboardController extends Controller
             $trendQuery->whereIn('assets.company_id', $companyIds);
         }
         
+        // Récupérer la période dynamique (première à dernière maintenance)
+        $dateRange = (clone $trendQuery)
+            ->selectRaw('MIN(maintenance_history.created_at) as first_date, MAX(maintenance_history.created_at) as last_date')
+            ->first();
+        
         $maintenanceTrends = $trendQuery
-            ->where('maintenance_history.created_at', '>=', now()->subMonths(6))
             ->select(
-                DB::raw("TO_CHAR(maintenance_history.created_at, 'YYYY-MM') as month"),
+                DB::raw("TO_CHAR(maintenance_history.created_at, 'YYYY-MM-DD') as day"),
                 DB::raw('COUNT(*) as count'),
                 DB::raw('SUM(COALESCE(maintenance_history.actual_cost, maintenance_history.cost, 0)) as total_cost')
             )
-            ->groupBy('month')
-            ->orderBy('month', 'asc')
+            ->groupBy('day')
+            ->orderBy('day', 'asc')
             ->get();
+        
+        // Ajouter les informations de période à la réponse
+        $maintenancePeriod = [
+            'first_date' => $dateRange->first_date ? date('Y-m-d', strtotime($dateRange->first_date)) : null,
+            'last_date' => $dateRange->last_date ? date('Y-m-d', strtotime($dateRange->last_date)) : null,
+        ];
 
         // Cost summary
         $purchaseCostQuery = Asset::query();
@@ -203,6 +213,7 @@ class DashboardController extends Controller
             'assetsByStatus' => $assetsByStatus,
             'recentActivities' => $recentActivities,
             'maintenanceTrends' => $maintenanceTrends,
+            'maintenancePeriod' => $maintenancePeriod,
             'costSummary' => $costSummary,
         ]);
     }

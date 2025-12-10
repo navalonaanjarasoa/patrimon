@@ -7,13 +7,21 @@ import toast from 'react-hot-toast';
 import { Eye, EyeOff, User, Mail, Shield, Building2, Lock, Check } from 'lucide-react';
 
 export default function UserManagement() {
-  const { isSuperAdmin, isAdmin } = usePermission();
+  const { isSuperAdmin, isAdmin, roles } = usePermission();
   const { t } = useLanguage();
   const [users, setUsers] = useState([]);
   const [loading, setLoading] = useState(true);
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [selectedUser, setSelectedUser] = useState(null);
   const [rolesAndPermissions, setRolesAndPermissions] = useState({ roles: [], permissions: [] });
+
+  // Debug: Log current user permissions
+  console.log('🔍 UserManagement - Current permissions:', {
+    isSuperAdmin,
+    isAdmin,
+    roles,
+    canCreateUsers: isSuperAdmin || isAdmin
+  });
 
   useEffect(() => {
     loadUsers();
@@ -144,6 +152,34 @@ export default function UserManagement() {
 
   return (
     <div className="p-6 max-w-7xl mx-auto">
+      {/* Permission Warning */}
+      {!isSuperAdmin && !isAdmin && (
+        <div className="mb-6 p-4 bg-red-50 border-l-4 border-red-400 rounded">
+          <div className="flex items-start">
+            <div className="flex-shrink-0">
+              <svg className="h-5 w-5 text-red-400" viewBox="0 0 20 20" fill="currentColor">
+                <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zM8.707 7.293a1 1 0 00-1.414 1.414L8.586 10l-1.293 1.293a1 1 0 101.414 1.414L10 11.414l1.293 1.293a1 1 0 001.414-1.414L11.414 10l1.293-1.293a1 1 0 00-1.414-1.414L10 8.586 8.707 7.293z" clipRule="evenodd" />
+              </svg>
+            </div>
+            <div className="ml-3 flex-1">
+              <p className="text-sm text-red-700">
+                <strong>Accès refusé :</strong> Vous n&apos;avez pas les permissions nécessaires pour créer des utilisateurs. 
+                Seuls les SuperAdmin et Admin peuvent effectuer cette action.
+              </p>
+              <p className="text-sm text-red-600 mt-2">
+                Si vous venez de recevoir les permissions, veuillez rafraîchir la page ou vous reconnecter.
+              </p>
+              <button
+                onClick={() => window.location.reload()}
+                className="mt-3 px-4 py-2 bg-red-600 text-white text-sm rounded hover:bg-red-700"
+              >
+                Rafraîchir la page
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       <div className="flex justify-between items-center mb-6">
         <div>
           <h1 className="text-2xl font-bold text-gray-900">{t('users_management_title')}</h1>
@@ -165,6 +201,8 @@ export default function UserManagement() {
           </button>
         </HasRole>
       </div>
+
+      
 
       <div className="bg-white shadow-md rounded-lg overflow-hidden">
         <div className="overflow-x-auto">
@@ -356,6 +394,7 @@ export default function UserManagement() {
 
 // Composant Modal de création (squelette)
 function CreateUserModal({ onClose, onCreate, availableRoles, isAdmin }) {
+  const { t } = useLanguage();
   const [formData, setFormData] = useState({
     name: '',
     email: '',
@@ -458,7 +497,6 @@ function CreateUserModal({ onClose, onCreate, availableRoles, isAdmin }) {
               <label className="flex items-center text-sm font-medium text-gray-700 mb-2">
                 <User className="w-4 h-4 mr-2 text-gray-500" />
                 {t('full_name')}
-                <span className="text-red-500 ml-1">*</span>
               </label>
               <input
                 type="text"
@@ -466,7 +504,7 @@ function CreateUserModal({ onClose, onCreate, availableRoles, isAdmin }) {
                 onChange={(e) => setFormData({ ...formData, name: e.target.value })}
                 className="w-full px-4 py-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-primary-500 transition-colors"
                 placeholder={t('example_name')}
-                required
+                
               />
             </div>
 
@@ -475,7 +513,6 @@ function CreateUserModal({ onClose, onCreate, availableRoles, isAdmin }) {
               <label className="flex items-center text-sm font-medium text-gray-700 mb-2">
                 <Mail className="w-4 h-4 mr-2 text-gray-500" />
                 {t('email_label')}
-                <span className="text-red-500 ml-1">*</span>
               </label>
               <input
                 type="email"
@@ -483,7 +520,7 @@ function CreateUserModal({ onClose, onCreate, availableRoles, isAdmin }) {
                 onChange={(e) => setFormData({ ...formData, email: e.target.value })}
                 className="w-full px-4 py-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-primary-500 transition-colors"
                 placeholder={t('example_email')}
-                required
+                
               />
             </div>
 
@@ -522,14 +559,13 @@ function CreateUserModal({ onClose, onCreate, availableRoles, isAdmin }) {
               <label className="flex items-center text-sm font-medium text-gray-700 mb-2">
                 <Shield className="w-4 h-4 mr-2 text-gray-500" />
                 {t('role')}
-                <span className="text-red-500 ml-1">*</span>
               </label>
               <div className="relative">
                 <select
                   value={formData.role}
                   onChange={(e) => setFormData({ ...formData, role: e.target.value })}
                   className="w-full px-4 py-2.5 pr-10 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-primary-500 transition-colors appearance-none bg-white cursor-pointer"
-                  required
+                 
                 >
                   {filteredRoles.map(role => (
                     <option key={role.id} value={role.name}>
@@ -551,14 +587,13 @@ function CreateUserModal({ onClose, onCreate, availableRoles, isAdmin }) {
               <label className="flex items-center text-sm font-medium text-gray-700 mb-2">
                 <Check className="w-4 h-4 mr-2 text-gray-500" />
                 {t('status')}
-                <span className="text-red-500 ml-1">*</span>
               </label>
               <div className="relative">
                 <select
                   value={formData.is_active}
                   onChange={(e) => setFormData({ ...formData, is_active: e.target.value === 'true' })}
                   className="w-full px-4 py-2.5 pr-10 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-primary-500 transition-colors appearance-none bg-white cursor-pointer"
-                  required
+            
                 >
                   <option value="true">{t('active')}</option>
                   <option value="false">{t('inactive')}</option>
@@ -576,14 +611,13 @@ function CreateUserModal({ onClose, onCreate, availableRoles, isAdmin }) {
               <label className="flex items-center text-sm font-medium text-gray-700 mb-2">
                 <Building2 className="w-4 h-4 mr-2 text-gray-500" />
                 {t('managed_company')}
-                <span className="text-red-500 ml-1">*</span>
               </label>
               <div className="relative">
                 <select
                   value={formData.company_id}
                   onChange={(e) => setFormData({ ...formData, company_id: e.target.value })}
                   className="w-full px-4 py-2.5 pr-10 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-primary-500 transition-colors appearance-none bg-white cursor-pointer"
-                  required
+               
                   disabled={loadingCompanies}
                 >
                   <option value="">
@@ -616,7 +650,6 @@ function CreateUserModal({ onClose, onCreate, availableRoles, isAdmin }) {
               <label className="flex items-center text-sm font-medium text-gray-700 mb-2">
                 <Lock className="w-4 h-4 mr-2 text-gray-500" />
                 Mot de passe
-                <span className="text-red-500 ml-1">*</span>
               </label>
               <div className="relative">
                 <input
@@ -625,7 +658,7 @@ function CreateUserModal({ onClose, onCreate, availableRoles, isAdmin }) {
                   onChange={(e) => setFormData({ ...formData, password: e.target.value })}
                   className="w-full px-4 py-2.5 pr-12 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-primary-500 transition-colors"
                   placeholder="Minimum 8 caractères"
-                  required
+                  
                   minLength={8}
                 />
                 <button
@@ -741,8 +774,15 @@ function EditUserModal({ user, onClose, onUpdate, availableRoles, isSuperAdmin }
         email: formData.email,
         role: formData.role,
         is_active: formData.is_active,
-        company_id: formData.company_id,
+        phone: formData.phone || null,
+        position: formData.position || null,
       };
+      
+      // N'envoyer company_id que si l'entreprise a changé
+      const currentCompanyId = user.companies?.[0]?.id;
+      if (formData.company_id && formData.company_id !== currentCompanyId) {
+        updateData.company_id = formData.company_id;
+      }
       
       // Ajouter le mot de passe seulement s'il est renseigné
       if (formData.password) {
@@ -750,9 +790,10 @@ function EditUserModal({ user, onClose, onUpdate, availableRoles, isSuperAdmin }
       }
       
       console.log('Mise à jour de utilisateur:', updateData);
-      await userService.update(user.id, updateData);
+      const response = await userService.update(user.id, updateData);
+      console.log('Réponse de mise à jour:', response);
       toast.success('Utilisateur modifié avec succès');
-      onUpdate(); // Recharger la liste
+      await onUpdate(); // Recharger la liste (attendre la fin)
       onClose();
     } catch (error) {
       console.error('Erreur complète:', error);
@@ -807,7 +848,7 @@ function EditUserModal({ user, onClose, onUpdate, availableRoles, isSuperAdmin }
                 onChange={(e) => setFormData({ ...formData, name: e.target.value })}
                 className="w-full px-4 py-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-primary-500 transition-colors"
                 placeholder="Ex: Jean Dupont"
-                required
+                
               />
             </div>
 
@@ -824,7 +865,7 @@ function EditUserModal({ user, onClose, onUpdate, availableRoles, isSuperAdmin }
                 onChange={(e) => setFormData({ ...formData, email: e.target.value })}
                 className="w-full px-4 py-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-primary-500 transition-colors"
                 placeholder="jean.dupont@entreprise.fr"
-                required
+            
               />
             </div>
 
@@ -870,7 +911,7 @@ function EditUserModal({ user, onClose, onUpdate, availableRoles, isSuperAdmin }
                   value={formData.role}
                   onChange={(e) => setFormData({ ...formData, role: e.target.value })}
                   className="w-full px-4 py-2.5 pr-10 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-primary-500 transition-colors appearance-none bg-white cursor-pointer"
-                  required
+                  
                 >
                   {filteredRoles.map(role => (
                     <option key={role.id} value={role.name}>
@@ -899,7 +940,7 @@ function EditUserModal({ user, onClose, onUpdate, availableRoles, isSuperAdmin }
                   value={formData.is_active}
                   onChange={(e) => setFormData({ ...formData, is_active: e.target.value === 'true' })}
                   className="w-full px-4 py-2.5 pr-10 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-primary-500 transition-colors appearance-none bg-white cursor-pointer"
-                  required
+                  
                 >
                   <option value="true">Actif</option>
                   <option value="false">Inactif</option>
@@ -924,7 +965,7 @@ function EditUserModal({ user, onClose, onUpdate, availableRoles, isSuperAdmin }
                   value={formData.company_id}
                   onChange={(e) => setFormData({ ...formData, company_id: e.target.value })}
                   className="w-full px-4 py-2.5 pr-10 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-primary-500 transition-colors appearance-none bg-white cursor-pointer"
-                  required
+                  
                   disabled={loadingCompanies}
                 >
                   <option value="">

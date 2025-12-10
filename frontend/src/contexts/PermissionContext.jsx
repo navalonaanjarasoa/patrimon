@@ -8,6 +8,7 @@ export const PermissionProvider = ({ children }) => {
 
   const value = useMemo(() => {
     if (!user) {
+      console.log('🔒 PermissionContext - No user, returning empty permissions');
       return {
         roles: [],
         permissions: [],
@@ -33,6 +34,15 @@ export const PermissionProvider = ({ children }) => {
     ) || [];
 
     const allPermissions = [...new Set([...permissions, ...rolePermissions])];
+
+    console.log('🔒 PermissionContext - User permissions:', {
+      userEmail: user.email,
+      roles,
+      permissions: allPermissions,
+      isSuperAdmin: roles.includes('super_admin'),
+      isAdmin: roles.includes('admin'),
+      isCollaborator: roles.includes('collaborator')
+    });
 
     return {
       roles,

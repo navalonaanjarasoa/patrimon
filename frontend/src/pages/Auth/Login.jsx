@@ -1,4 +1,4 @@
-import { useState } from 'react'
+ import { useState, useEffect } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useForm } from 'react-hook-form'
 import { useAuth } from '../../contexts/AuthContext'
@@ -6,13 +6,24 @@ import { useLanguage } from '../../contexts/LanguageContext'
 import { Eye, EyeOff } from 'lucide-react'
 
 export default function Login() {
-  const { register, handleSubmit, formState: { errors } } = useForm()
+  const { register, handleSubmit, formState: { errors }, reset } = useForm()
   const { login } = useAuth()
   const { t } = useLanguage()
   const navigate = useNavigate()
   const [isLoading, setIsLoading] = useState(false)
   const [showPassword, setShowPassword] = useState(false)
   const [errorMessage, setErrorMessage] = useState('')
+
+  // Effet pour faire disparaître le message d'erreur après 1 minute
+  useEffect(() => {
+    if (errorMessage) {
+      const timer = setTimeout(() => {
+        setErrorMessage('')
+      }, 4000) //
+
+      return () => clearTimeout(timer)
+    }
+  }, [errorMessage])
 
   const onSubmit = async (data) => {
     setIsLoading(true)
@@ -39,6 +50,8 @@ export default function Login() {
       console.error('❌ Error response:', error.response?.data)
       console.error('❌ Error status:', error.response?.status)
       setErrorMessage(error.response?.data?.message || t('login_error'))
+      // Vider les champs après l'erreur
+      reset()
     } finally {
       setIsLoading(false)
     }

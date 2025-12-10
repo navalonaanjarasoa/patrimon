@@ -130,6 +130,7 @@ export default function MaintenanceList() {
         
         toast.success(t('maintenance_completed_success'));
         fetchData();
+        fetchAssets();
       } catch (error) {
         console.error('Error marking as completed:', error);
         
@@ -143,6 +144,19 @@ export default function MaintenanceList() {
         } else {
           toast.error(t('maintenance_error_update'));
         }
+      }
+    }
+  };
+
+  const handleDeleteHistory = async (id) => {
+    if (window.confirm(t('confirm_delete_history') || 'Êtes-vous sûr de vouloir supprimer cet historique de maintenance ?')) {
+      try {
+        await maintenanceService.deleteHistory(id);
+        toast.success(t('history_deleted_success') || 'Historique supprimé avec succès');
+        fetchData();
+      } catch (error) {
+        console.error('Error deleting history:', error);
+        toast.error(t('error_deleting_history') || 'Erreur lors de la suppression de l\'historique');
       }
     }
   };
@@ -257,6 +271,17 @@ export default function MaintenanceList() {
       header: t('status_label'),
       render: (row) => getStatusBadge(row.status || 'completed'),
     },
+    {
+      header: t('actions_label'),
+      render: (row) => (
+        <button
+          onClick={() => handleDeleteHistory(row.id)}
+          className="text-red-600 hover:text-red-900 text-sm font-medium"
+        >
+          {t('delete')}
+        </button>
+      ),
+    },
   ];
 
   return (
@@ -336,20 +361,61 @@ export default function MaintenanceList() {
       >
         <form onSubmit={handleSubmit}>
           <div className="space-y-4">
+            {/* Warning message if no assets available */}
+            {assets.length === 0 && (
+              <div className="bg-yellow-50 border border-yellow-200 rounded-lg p-4">
+                <div className="flex">
+                  <div className="flex-shrink-0">
+                    <svg className="h-5 w-5 text-yellow-400" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor">
+                      <path fillRule="evenodd" d="M8.257 3.099c.765-1.36 2.722-1.36 3.486 0l5.58 9.92c.75 1.334-.213 2.98-1.742 2.98H4.42c-1.53 0-2.493-1.646-1.743-2.98l5.58-9.92zM11 13a1 1 0 11-2 0 1 1 0 012 0zm-1-8a1 1 0 00-1 1v3a1 1 0 002 0V6a1 1 0 00-1-1z" clipRule="evenodd" />
+                    </svg>
+                  </div>
+                  <div className="ml-3">
+                    <p className="text-sm text-yellow-700">
+                      {t('no_assets_available_maintenance') || 'Aucun actif disponible. Tous les actifs sont déjà en maintenance.'}
+                    </p>
+                  </div>
+                </div>
+              </div>
+            )}
+
             <Select
               label={t('asset_label')}
-              required
               value={formData.asset_id}
               onChange={(e) => handleChange('asset_id', e.target.value)}
               options={assets.map(asset => ({ 
                 value: asset.id, 
-                label: `${asset.name} (${asset.asset_tag})` 
+                label: asset.status === 'maintenance' 
+                  ? ` ${asset.name}${asset.asset_tag ? ' (' + asset.asset_tag + ')' : ''} - EN MAINTENANCE`
+                  : `${asset.name}${asset.asset_tag ? ' (' + asset.asset_tag + ')' : ''}` 
               }))}
+              disabled={assets.length === 0}
             />
+
+            {/* Warning message when asset in maintenance is selected */}
+            {formData.asset_id && assets.find(a => a.id === formData.asset_id)?.status === 'maintenance' && (
+              <div className="bg-red-50 border border-red-200 rounded-lg p-3">
+                <div className="flex">
+                  <div className="flex-shrink-0">
+                    <svg className="h-5 w-5 text-red-400" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor">
+                      <path fillRule="evenodd" d="M8.257 3.099c.765-1.36 2.722-1.36 3.486 0l5.58 9.92c.75 1.334-.213 2.98-1.742 2.98H4.42c-1.53 0-2.493-1.646-1.743-2.98l5.58-9.92zM11 13a1 1 0 11-2 0 1 1 0 012 0zm-1-8a1 1 0 00-1 1v3a1 1 0 002 0V6a1 1 0 00-1-1z" clipRule="evenodd" />
+                    </svg>
+                  </div>
+                  <div className="ml-3">
+                    <h3 className="text-sm font-medium text-red-800">
+                      Attention : Actif en maintenance
+                    </h3>
+                    <p className="text-sm text-red-700 mt-1">
+                      Cet actif est actuellement en maintenance. Vous ne pouvez pas programmer une nouvelle maintenance tant que la maintenance en cours n&apos;est pas terminée.
+                    </p>
+                  </div>
+                </div>
+              </div>
+            )}
             
             <Select
               label={t('maintenance_type_label')}
-              required
+              
               value={formData.maintenance_type}
               onChange={(e) => handleChange('maintenance_type', e.target.value)}
               options={[
@@ -361,7 +427,7 @@ export default function MaintenanceList() {
 
             <Input
               label={t('title_label')}
-              required
+             
               value={formData.title}
               onChange={(e) => handleChange('title', e.target.value)}
               placeholder={t('title_placeholder')}
@@ -384,7 +450,7 @@ export default function MaintenanceList() {
               <Input
                 label={t('scheduled_date_label')}
                 type="date"
-                required
+               
                 value={formData.scheduled_date}
                 onChange={(e) => handleChange('scheduled_date', e.target.value)}
               />

@@ -51,8 +51,15 @@ export default function AssetCreate() {
   const [isLocationModalOpen, setIsLocationModalOpen] = useState(false);
   const [newCategoryName, setNewCategoryName] = useState('');
   const [newCategoryDescription, setNewCategoryDescription] = useState('');
-  const [newLocationName, setNewLocationName] = useState('');
-  const [newLocationAddress, setNewLocationAddress] = useState('');
+  const [newLocationData, setNewLocationData] = useState({
+    name: '',
+    address: '',
+    city: '',
+    country: '',
+    building: '',
+    floor: '',
+    room: ''
+  });
 
   useEffect(() => {
     fetchDropdownData();
@@ -184,6 +191,13 @@ export default function AssetCreate() {
       const response = await assetService.getById(id);
       const asset = response.asset || response; // Handle both formats
       
+      // Bloquer l'édition si l'actif est en maintenance
+      if (asset.status === 'maintenance') {
+        toast.error(t('cannot_edit_asset_in_maintenance') || 'Impossible de modifier un actif en maintenance');
+        navigate(`/assets/${id}`);
+        return;
+      }
+      
       setFormData({
         name: asset.name || '',
         serial_number: asset.serial_number || '',
@@ -247,7 +261,7 @@ export default function AssetCreate() {
   };
 
   const handleCreateLocation = async () => {
-    if (!newLocationName.trim()) {
+    if (!newLocationData.name.trim()) {
       toast.error(t('name_required') || 'Name is required');
       return;
     }
@@ -260,13 +274,19 @@ export default function AssetCreate() {
     
     try {
       await locationService.create({ 
-        name: newLocationName, 
-        address: newLocationAddress,
+        ...newLocationData,
         company_id: formData.company_id
       });
       toast.success(t('saved_successfully') || 'Saved successfully');
-      setNewLocationName('');
-      setNewLocationAddress('');
+      setNewLocationData({
+        name: '',
+        address: '',
+        city: '',
+        country: '',
+        building: '',
+        floor: '',
+        room: ''
+      });
       setIsLocationModalOpen(false);
       // Recharger les locations de l'entreprise
       fetchCompanyLocations(formData.company_id);
@@ -369,7 +389,7 @@ export default function AssetCreate() {
                 <div className="md:col-span-2">
                   <Select
                     label={t('company')}
-                    required
+                    
                     value={formData.company_id}
                     onChange={(e) => handleChange('company_id', e.target.value)}
                     options={[
@@ -403,7 +423,7 @@ export default function AssetCreate() {
 
               <Input
                 label={t('name_label')}
-                required
+                
                 value={formData.name}
                 onChange={(e) => handleChange('name', e.target.value)}
                 placeholder="Ex: MacBook Pro 2023"
@@ -411,7 +431,7 @@ export default function AssetCreate() {
               {/* Removed asset_tag field, not used by backend */}
               <Select
                 label={t('condition_label')}
-                required
+                
                 value={formData.condition}
                 onChange={(e) => handleChange('condition', e.target.value)}
                 options={[
@@ -495,7 +515,7 @@ export default function AssetCreate() {
               </div>
               <Select
                 label={t('status')}
-                required
+                
                 value={formData.status}
                 onChange={(e) => handleChange('status', e.target.value)}
                 options={[
@@ -524,7 +544,7 @@ export default function AssetCreate() {
               <Input
                 label={t('purchase_date_label')}
                 type="date"
-                required
+                
                 value={formData.purchase_date}
                 onChange={(e) => handleChange('purchase_date', e.target.value)}
               />
@@ -532,7 +552,7 @@ export default function AssetCreate() {
                 label={`${t('purchase_price_label')} (€)`}
                 type="number"
                 step="0.01"
-                required
+              
                 value={formData.purchase_price}
                 onChange={(e) => handleChange('purchase_price', e.target.value)}
                 placeholder="0.00"
@@ -635,32 +655,66 @@ export default function AssetCreate() {
       <Modal
         isOpen={isLocationModalOpen}
         onClose={() => setIsLocationModalOpen(false)}
-        title={t('add_location')}
+        title={t('add_location') || 'Ajouter un emplacement'}
       >
         <div className="space-y-4">
           <Input
-            label={t('name_label')}
+            label={t('name_label') || 'Nom'}
             required
-            value={newLocationName}
-            onChange={(e) => setNewLocationName(e.target.value)}
-            placeholder={t('example_location_name')}
+            value={newLocationData.name}
+            onChange={(e) => setNewLocationData({...newLocationData, name: e.target.value})}
+            placeholder="Ex: Bureau Paris"
           />
           <Input
-            label={t('address')}
-            value={newLocationAddress}
-            onChange={(e) => setNewLocationAddress(e.target.value)}
-            placeholder={t('example_location_address')}
+            label={t('address') || 'Adresse'}
+            value={newLocationData.address}
+            onChange={(e) => setNewLocationData({...newLocationData, address: e.target.value})}
+            placeholder="Ex: 123 rue de Rivoli, Paris"
           />
+          <div className="grid grid-cols-2 gap-4">
+            <Input
+              label={t('city') || 'Ville'}
+              value={newLocationData.city}
+              onChange={(e) => setNewLocationData({...newLocationData, city: e.target.value})}
+              placeholder="Paris"
+            />
+            <Input
+              label={t('country') || 'Pays'}
+              value={newLocationData.country}
+              onChange={(e) => setNewLocationData({...newLocationData, country: e.target.value})}
+              placeholder="France"
+            />
+          </div>
+          <div className="grid grid-cols-3 gap-4">
+            <Input
+              label={t('building') || 'Bâtiment'}
+              value={newLocationData.building}
+              onChange={(e) => setNewLocationData({...newLocationData, building: e.target.value})}
+              placeholder="Bâtiment A"
+            />
+            <Input
+              label={t('floor') || 'Étage'}
+              value={newLocationData.floor}
+              onChange={(e) => setNewLocationData({...newLocationData, floor: e.target.value})}
+              placeholder="2ème étage"
+            />
+            <Input
+              label={t('room') || 'Salle'}
+              value={newLocationData.room}
+              onChange={(e) => setNewLocationData({...newLocationData, room: e.target.value})}
+              placeholder="Salle 201"
+            />
+          </div>
           <div className="flex justify-end space-x-3 pt-4">
             <Button
               type="button"
               variant="secondary"
               onClick={() => setIsLocationModalOpen(false)}
             >
-              {t('cancel')}
+              {t('cancel') || 'Annuler'}
             </Button>
             <Button onClick={handleCreateLocation}>
-              {t('create')}
+              {t('create') || 'Créer'}
             </Button>
           </div>
         </div>

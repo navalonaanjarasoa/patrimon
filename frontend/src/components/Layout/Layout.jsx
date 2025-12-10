@@ -17,6 +17,7 @@ import {
   User,
   Users
 } from 'lucide-react'
+import { useFastMode } from '../../contexts/FastModeContext'
 import { useState, useEffect, useRef } from 'react'
 import { usePermission } from '../../contexts/PermissionContext'
 
@@ -33,6 +34,7 @@ export default function Layout() {
   const [userMenuOpen, setUserMenuOpen] = useState(false)
   const [languageMenuOpen, setLanguageMenuOpen] = useState(false)
   const [companyMenuOpen, setCompanyMenuOpen] = useState(false)
+  const { fastMode, toggle: toggleFastMode } = useFastMode()
   
   const userMenuRef = useRef(null)
   const languageMenuRef = useRef(null)
@@ -180,6 +182,7 @@ export default function Layout() {
             
             {/* Mobile right section */}
             <div className="flex items-center space-x-2">
+              
               {/* Companies Link - Mobile (hidden for collaborators) */}
               { !isCollaborator && (
                 <Link
